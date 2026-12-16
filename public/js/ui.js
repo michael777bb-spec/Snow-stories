@@ -166,7 +166,10 @@ export class CharEditor {
     const wk = el("button", "btn icon-btn walk", ico("run"));
     wk.title = "Пройтися";
     wk.onclick = () => { this.walk = !this.walk; wk.classList.toggle("on", this.walk); };
-    stage.append(bl, br, wk);
+    const dice = el("button", "btn icon-btn dice", ico("dice"));
+    dice.title = "Випадковий образ";
+    dice.onclick = () => { p.look = randomLookKeep(p.look); saveProfile(p); this.render(); this.onChange?.(); };
+    stage.append(bl, br, wk, dice);
     this.root.appendChild(stage);
 
     // имя и пол
@@ -258,9 +261,28 @@ export class CharEditor {
     return row;
   }
 
+  // сцена подстраивает пропорции под окошко, чтобы персонаж всегда был виден целиком
+  fitStage() {
+    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight;
+    if (!cw || !ch) return;
+    const key = cw + "x" + ch;
+    if (this._fit === key) return;
+    this._fit = key;
+    const a = cw / ch;
+    let W = 80, H = Math.round(80 / a);
+    if (H < 46) { H = 46; W = Math.round(46 * a); }
+    if (H > 140) { H = 140; W = Math.max(40, Math.round(140 * a)); }
+    this.canvas.width = W; this.canvas.height = H;
+    this.canvas.parentElement.classList.toggle("short", ch < 150);
+    const k = ch / H;
+    const head = (H - 14 + 2 - 28) * k;
+    this.plate.style.top = Math.max(4, Math.round(head - this.plate.offsetHeight - 6)) + "px";
+  }
+
   anim() {
     if (!this.canvas.isConnected && this._started) return;
     this._started = true;
+    this.fitStage();
     const ctx = this.canvas.getContext("2d");
     ctx.imageSmoothingEnabled = false;
     drawStage(ctx, this.canvas.width, this.canvas.height, performance.now() / 1000, this.profile.look, this.dir, this.walk);
