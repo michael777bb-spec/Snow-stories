@@ -113,12 +113,15 @@ function rockSprite(seed, big) {
   return outlineCanvas(c);
 }
 
-const WALLS = {
+export const WALLS = {
   red: ["#b5483f", "#9a3a33"], blue: ["#4a6fa5", "#3c5b8a"], yellow: ["#e0b84f", "#c79e3e"], green: ["#4f8a5b", "#3f724a"],
   white: ["#e9e4da", "#cfc8bb"], teal: ["#3f8f8a", "#327470"], pink: ["#d98a9a", "#c27383"], wood: ["#8a5a3b", "#74492f"],
   cream: ["#efdcb6", "#d9c49a"], navy: ["#36477a", "#2b3964"],
 };
 const ROOFS = ["#5b3a3a", "#3c4a66", "#4a5a3a", "#6a3a2a", "#3a3a48"];
+// палитры для «Колір будинку»
+export const HOUSE_ROOFS = ["#5b3a3a", "#8a2f2f", "#6a3a2a", "#a8642a", "#4a5a3a", "#2f6a4a", "#3c4a66", "#2c4a9a", "#5a3a7a", "#3a3a48", "#6a6f7a", "#2a2a30"];
+export const HOUSE_INNER = ["#d8c49a", "#f0e0b0", "#f2ece0", "#e0b8b8", "#f0c8d8", "#e6d6f0", "#c8c0e8", "#b9cfe0", "#a8c8e8", "#c6dcc0", "#a8d0b0", "#c9a27a"];
 
 // Здание: дом / кафе / магазин / почта / избушка
 function buildingSprite(o) {
@@ -269,6 +272,10 @@ function drawSignIcon(p, kind, x, y) {
   } else if (kind === "post") {
     p(x - 1, y + 1, 10, 7, "#f2f2f2"); p(x - 1, y + 1, 1, 1, "#3d7fd9");
     for (let i = 0; i < 5; i++) { p(x - 1 + i, y + 1 + i, 1, 1, "#3d7fd9"); p(x + 8 - i, y + 1 + i, 1, 1, "#3d7fd9"); }
+  } else if (kind === "furn") {
+    // крісло на вивісці
+    p(x, y + 1, 8, 3, "#c4622a"); p(x - 1, y + 3, 2, 4, "#a84e20"); p(x + 7, y + 3, 2, 4, "#a84e20"); p(x + 1, y + 4, 6, 2, "#e08a4a"); p(x, y + 7, 1, 2, "#5a3418"); p(x + 7, y + 7, 1, 2, "#5a3418");
+    p(x - 12, y + 3, 8, 4, "#a8642a"); p(x + 12, y + 3, 8, 4, "#a8642a");
   } else if (kind === "metro") {
     p(x - 1, y, 10, 9, "#3d7fd9"); p(x + 1, y + 2, 1, 5, "#fff"); p(x + 6, y + 2, 1, 5, "#fff"); p(x + 2, y + 3, 1, 1, "#fff"); p(x + 5, y + 3, 1, 1, "#fff"); p(x + 3, y + 4, 2, 1, "#fff");
   }
@@ -728,7 +735,7 @@ export const OBJ = {
   bush: { fp: [1, 1], spr: (o) => cached("bush" + (o.seed % 5), () => bushSprite(o.seed % 5 + 3)) },
   rock: { fp: [1, 1], spr: (o) => cached("rock" + (o.seed % 4), () => rockSprite(o.seed % 4 + 9, false)) },
   boulder: { fp: [2, 1], spr: (o) => cached("boulder" + (o.seed % 3), () => rockSprite(o.seed % 3 + 19, true)) },
-  building: { fp: null, spr: (o) => cached("bld" + o.key, () => buildingSprite(o)) },
+  building: { fp: null, spr: (o) => cached("bld" + o.key + "|" + o.wall + "|" + (o.roof || ""), () => buildingSprite(o)) },
   lamp: { fp: [1, 1], spr: () => cached("lamp", lampSprite), light: (o) => [{ x: o.px + 8, y: o.py - 18, r: 52, c: "255,196,118", night: true }] },
   bench: { fp: [2, 1], spr: (o) => cached("bench", () => benchSprite(0)), sit: true },
   fence: { fp: [1, 1], spr: () => cached("fenceH", () => fenceSprite(false)) },

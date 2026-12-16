@@ -8,6 +8,9 @@ const ROOMS = ["amela", "aurora", "winterfell"];
 const MAX_PLAYERS = 10;
 const MAX_MSG = 16 * 1024;
 const ID_RE = /^[a-z0-9_:-]{1,32}$/i;
+// код облачного сохранения: 12 символов без похожих букв/цифр
+const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{12}$/;
+const MAX_PROFILE = 48 * 1024;
 
 export default {
   async fetch(request, env) {
@@ -29,6 +32,16 @@ export default {
       return Response.json({ rooms: out, max: MAX_PLAYERS, now: Date.now() }, {
         headers: { "cache-control": "no-store" },
       });
+    }
+
+    // облачное сохранение профиля: GET/PUT /api/profile/КОД
+    const pm = url.pathname.match(/^\/api\/profile\/([A-Z0-9]{12})$/);
+    if (pm) {
+      const code = pm[1];
+      if (!CODE_RE.test(code)) return new Response("bad code", { status: 400 });
+      if (request.method !== "GET" && request.method !== "PUT") return new Response("method", { status: 405 });
+      const stub = env.ROOMS.get(env.ROOMS.idFromName("profiles:" + code.slice(0, 2)));
+      return stub.fetch(new Request("https://room/profile/" + code, request));
     }
 
     const m = url.pathname.match(/^\/ws\/([a-z]+)$/);
@@ -77,6 +90,13 @@ function cleanLayout(layout) {
 }
 
 // ---------- комната ----------
+function cleanColor(c) {
+  if (!c || typeof c !== "object") return null;
+  const hex = (v) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
+  const out = { wall: typeof c.wall === "string" && /^[a-z]{2,8}$/.test(c.wall) ? c.wall : null, roof: hex(c.roof), inner: hex(c.inner) };
+  return out.wall || out.roof || out.inner ? out : null;
+}
+
 export class GameRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -85,11 +105,31 @@ export class GameRoom extends DurableObject {
     this.nextId = 1;
   }
 
+  // хранилище профилей (экземпляры "profiles:XX" не используются как комнаты)
+  async profileRequest(request, code) {
+    if (!CODE_RE.test(code)) return new Response("bad code", { status: 400 });
+    const headers = { "cache-control": "no-store" };
+    if (request.method === "GET") {
+      const v = await this.ctx.storage.get("p:" + code);
+      if (!v) return Response.json({ error: "not_found" }, { status: 404, headers });
+      return new Response(v, { headers: { ...headers, "content-type": "application/json" } });
+    }
+    const body = await request.text();
+    if (body.length > MAX_PROFILE) return Response.json({ error: "too_big" }, { status: 413, headers });
+    let p;
+    try { p = JSON.parse(body); } catch { return Response.json({ error: "bad_json" }, { status: 400, headers }); }
+    if (!p || typeof p !== "object" || Array.isArray(p)) return Response.json({ error: "bad_json" }, { status: 400, headers });
+    p.savedAt = Date.now();
+    await this.ctx.storage.put("p:" + code, JSON.stringify(p));
+    return Response.json({ ok: true, savedAt: p.savedAt }, { headers });
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/count") {
       return Response.json({ count: this.sessions.size });
     }
+    if (url.pathname.startsWith("/profile/")) return this.profileRequest(request, url.pathname.slice(9));
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
@@ -225,10 +265,18 @@ export class GameRoom extends DurableObject {
           return;
         }
         if (s.house && s.house !== house) this.releaseHouse(s);
-        const h = { owner: s.id, name: s.name, layout: cleanLayout(msg.layout) };
+        const h = { owner: s.id, name: s.name, layout: cleanLayout(msg.layout), color: cleanColor(msg.color) };
         this.houses.set(house, h);
         s.house = house;
         this.broadcast({ t: "house", house, ...h });
+        break;
+      }
+      case "hcolor": {
+        if (!s.house) return;
+        const h = this.houses.get(s.house);
+        if (!h || h.owner !== s.id) return;
+        h.color = cleanColor(msg.color);
+        this.broadcast({ t: "house", house: s.house, ...h }, s);
         break;
       }
       case "layout": {

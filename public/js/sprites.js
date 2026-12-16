@@ -322,13 +322,12 @@ export const ITEMS = {
   guitar: { name: "Гітара", price: 70, gear: "hold", color: "#c4622a", desc: "Грайте серенади: над вами летять ноти" },
   balloon: { name: "Повітряна кулька", price: 12, gear: "hold", color: "#e0453a", desc: "Яскрава кулька на мотузочці" },
   camera: { name: "Фотоапарат", price: 45, gear: "photo", color: "#3a3d48", desc: "Зберігає знімок екрана на пристрій" },
-  skates: { name: "Ковзани", price: 40, gear: "passive", color: "#dfe8f4", desc: "Діють самі: на льоду ви швидші на 35%" },
   fish: { name: "Риба", price: 0, sell: 6, color: "#7fa7c9", desc: "Можна продати в кафе" },
   goldfish: { name: "Золота рибка", price: 0, sell: 30, color: "#f0c544", desc: "Рідкісний улов! Продайте в кафе" },
 };
 export const DRINKS = ["coffee", "cocoa", "tea", "mors"];
 export const FOODS = ["croissant", "donut", "pancakes", "cookie", "bun"];
-export const GEAR = ["flashlight", "sparkler", "guitar", "balloon", "camera", "skates"];
+export const GEAR = ["flashlight", "sparkler", "guitar", "balloon", "camera"];
 
 export function itemIcon(id, scale = 3) {
   const [c, ctx] = makeCanvas(12 * scale, 12 * scale);

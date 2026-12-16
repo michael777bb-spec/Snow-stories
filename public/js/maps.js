@@ -50,10 +50,10 @@ function house(b, x, y, n, style = "plank", wall) {
 }
 
 function shopBuilding(b, kind, x, y, name, props = {}) {
-  const sign = kind === "cafe" ? "cafe" : kind === "post" ? "post" : "shop";
+  const sign = kind === "cafe" ? "cafe" : kind === "post" ? "post" : kind === "furn" ? "furn" : "shop";
   const o = b.building(kind, x, y, 7, {
-    sign, doorW: 20, awning: kind === "cafe" ? "#d63c3c" : kind === "post" ? "#3d7fd9" : "#4caf6a",
-    wall: kind === "cafe" ? "cream" : kind === "post" ? "blue" : "white", seed: x * 3 + y, ...props,
+    sign, doorW: 20, awning: kind === "cafe" ? "#d63c3c" : kind === "post" ? "#3d7fd9" : kind === "furn" ? "#a8642a" : "#4caf6a",
+    wall: kind === "cafe" ? "cream" : kind === "post" ? "blue" : kind === "furn" ? "teal" : "white", seed: x * 3 + y, ...props,
   });
   const scene = `${kind}:${x}_${y}`;
   b.interact(o.door.tx, o.door.ty, "door", name, { to: scene, place: kind, name });
@@ -121,6 +121,8 @@ function buildAmela() {
   // кафе и лавка на площади
   shopBuilding(b, "cafe", 27, 16, "Кафе «Кориця»");
   shopBuilding(b, "shop", 38, 16, "Крамниця «Сніжинка»");
+  shopBuilding(b, "furn", 27, 7, "Меблі «Затишок»");
+  b.rect(30, 10, 1, 2, T.PATH);
   b.add("xtree", 34, 24);
   b.add("stall", 27, 27, {});
   b.add("stall", 42, 27, {});
@@ -174,6 +176,8 @@ function buildAurora() {
   b.rect(3, 15, 66, 2, T.PATH);
   // ряд зданий (тот же уровень, что и каток)
   shopBuilding(b, "cafe", 4, 18, "Кафе «Сяйво»");
+  shopBuilding(b, "furn", 25, 18, "Меблі «Вершина»");
+  b.rect(28, 21, 1, 2, T.PATH);
   b.rect(7, 21, 1, 2, T.PATH);
   let n = 1;
   for (const x of [12, 18]) { house(b, x, 18, n++); b.rect(x + 2, 21, 1, 2, T.PATH); }
@@ -206,6 +210,8 @@ function buildAurora() {
   b.label(61, 63.5, "Станція «Підніжжя»");
   b.rect(3, 70, 66, 2, T.PATH);
   shopBuilding(b, "cafe", 29, 73, "Кафе «Підніжжя»");
+  shopBuilding(b, "furn", 58, 73, "Меблі «Затишок»");
+  b.rect(61, 76, 1, 2, T.PATH);
   b.rect(32, 76, 1, 2, T.PATH);
   for (const x of [5, 11, 17, 39, 45, 51]) { house(b, x, 73, n++); b.rect(x + 2, 76, 1, 2, T.PATH); }
   b.rect(3, 78, 66, 2, T.PATH);
@@ -269,6 +275,8 @@ function buildWinterfell() {
   shopBuilding(b, "shop", 44, 9, "Сувеніри «Північний олень»", { style: "log", wall: "wood", roof: "#2c4a9a" });
   b.rect(47, 12, 1, 2, T.PATH);
   shopBuilding(b, "cafe", 31, 19, "Кафе «Оленячий ріг»", { style: "log", wall: "wood", roof: "#3a5a3a" });
+  shopBuilding(b, "furn", 34, 9, "Меблі «Лісова хата»", { style: "log", wall: "wood", roof: "#6a3a2a" });
+  b.rect(37, 12, 1, 2, T.PATH);
   b.add("xtree", 44, 25);
   b.add("bench", 33, 26); b.add("bench", 46, 30);
   b.add("campfire", 38, 29); b.add("bench", 37, 31);
@@ -329,6 +337,7 @@ const NPC_LOOKS = {
   baristaB: { skin: 3, hair: 0, hairColor: 0, hat: "beanie", hatColor: 14, coat: "sweater", coatColor: 4, scarf: -1, pants: 11, boots: 12, glasses: "round" },
   seller: { skin: 2, hair: 5, hairColor: 6, hat: "none", hatColor: 0, coat: "coat", coatColor: 3, scarf: 1, pants: 6, boots: 12, glasses: "none" },
   post: { skin: 1, hair: 0, hairColor: 5, hat: "ushanka", hatColor: 6, coat: "parka", coatColor: 6, scarf: 0, pants: 11, boots: 12, glasses: "round" },
+  carpenter: { skin: 2, hair: 3, hairColor: 1, hat: "beanie", hatColor: 12, coat: "sweater", coatColor: 13, scarf: -1, pants: 6, boots: 12, glasses: "none", g: "m" },
 };
 
 function interiorShell(id, W, H, opts) {
@@ -390,6 +399,19 @@ export function buildInterior(scene, houseInfo) {
       name: "Крамниця", interior: "shop", wallColor: "#c6dcc0",
       spawn: { x: dx * TILE + 8, y: 7 * TILE + 8 },
       npcSpawns: [{ kind: "person", x: 5 * TILE + 8, y: 3 * TILE + 12, look: NPC_LOOKS.seller, name: "Продавчиня Айно", static: true }],
+    });
+  }
+  if (kind === "furn") {
+    const { b, dx, wins } = interiorShell(scene, 14, 10, { windows: [3, 10], floor: T.WOOD });
+    b.add("counter", 5, 4, { w: 4, v: 2 });
+    b.add("f_sofa", 1, 3, { v: 2 }); b.add("f_armchair", 11, 3, { v: 1 }); b.add("f_lamp", 12, 3, { v: 1 });
+    b.add("f_bed", 1, 6, { v: 3 }); b.add("f_table", 10, 6, { v: 1 }); b.add("f_chair", 12, 6, { v: 1 });
+    b.add("f_rug", 5, 6, { v: 2 }); b.add("f_shelf", 10, 8 - 0, { v: 0 }); b.add("f_plant", 3, 8);
+    b.interact(6, 5, "shop", "Купити меблі", { shop: "furniture" });
+    return b.build({
+      name: "Меблі", interior: "shop", wallColor: "#e8d2b0", wallWindows: wins, wallPattern: 1,
+      spawn: { x: dx * TILE + 8, y: 8 * TILE + 8 },
+      npcSpawns: [{ kind: "person", x: 6 * TILE + 8, y: 3 * TILE + 12, look: NPC_LOOKS.carpenter, name: "Столяр Матті", static: true }],
     });
   }
   if (kind === "post") {

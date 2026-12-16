@@ -2,11 +2,12 @@
 import { TILE, clamp, lerp, smooth, makeCanvas, gameHour, nightness, duskness, dist, setServerTime, mix, g as gw, PAL } from "./util.js";
 import { iconCanvas, drawPaperMap } from "./icons.js";
 import { getCharSprite, CAX, CAY, drawHeld, ITEMS } from "./sprites.js";
-import { T, OBJ, FURN, isSolid, tileAt, makeObject } from "./world.js";
+import { T, OBJ, FURN, isSolid, tileAt, makeObject, prepareObject, renderGround } from "./world.js";
 import { buildMap, buildInterior, MAP_INFO } from "./maps.js";
 import { drawPanorama, skyColors } from "./panorama.js";
 import { animalSprite } from "./animals.js";
 import { saveProfile, addCoins, invAdd, furnAdd } from "./profile.js";
+import { sfx } from "./sfx.js";
 
 const WALK = 56, RUN = 86;
 const RIDE_TIME = 12;
@@ -16,10 +17,21 @@ export const ROLES = {
   fisher: ["Рибалка", "Рибачка", "#2f6fa8", "snowball"],
   post: ["Листоноша", "Листоноша", "#2f8f87", "map"],
   skater: ["Фігурист", "Фігуристка", "#7b4fcf", "run"],
-  janitor: ["Двірник", "Двірничка", "#c8642a", "house"],
   herder: ["Оленяр", "Оленярка", "#3f8a4a", "star"],
 };
-const EMOTES = { music: "♪ ♪ ♪", heart: "♥", laugh: "XD", wave: "Привіт!", star: "★", what: "?", wow: "!", zzz: "zZz", cold: "Брр!" };
+const EMOTES = { music: "♪", heart: "♥", laugh: "ХА-ХА", wave: "Привіт!", star: "★", what: "?", wow: "!", zzz: "Z", cold: "Брр!", dance: "♪" };
+// маленькі піксельні малюнки для анімацій емоцій
+const BM = {
+  heart: [" XX XX ", "XXXXXXX", "XXXXXXX", " XXXXX ", "  XXX  ", "   X   "],
+  hand: [" X X X ", " X X X X".slice(0, 7), "XXXXXXX", "XXXXXXX", " XXXXX ", "  XXX  "],
+  star: ["   X   ", "  XXX  ", "XXXXXXX", " XXXXX ", " XX XX ", "X     X"],
+  flake: ["X  X  X", " X X X ", "  XXX  ", "XXXXXXX", "  XXX  ", " X X X ", "X  X  X"],
+};
+function emoteState(pl, now) {
+  const em = pl.emote;
+  if (!em || now >= em.until) return null;
+  return { e: em.e, t: now - (em.until - 3) };
+}
 
 export class Game {
   constructor({ canvas, ui, profile, mapId, net, outdoor }) {
@@ -65,6 +77,11 @@ export class Game {
     for (let i = 0; i < 160; i++) this.flakes.push({ x: Math.random() * 2000, y: Math.random() * 2000, z: 0.3 + Math.random() * 0.9, ph: Math.random() * 6.28 });
     this.initNpcs("out", this.outdoor);
     if (this.outdoor.jobs?.shovel) for (let i = 0; i < 8; i++) this.spawnPile();
+    // карта кешируется между играми — возвращаем домам цвета по умолчанию
+    for (const o of this.outdoor.objects) if (o.houseId) {
+      o._def = o._def || { wall: o.wall, roof: o.roof };
+      if (o.wall !== o._def.wall || o.roof !== o._def.roof) { o.wall = o._def.wall; o.roof = o._def.roof; prepareObject(o); }
+    }
     this.paperMap = outdoor?._paper || drawPaperMap(this.outdoor);
     this.outdoor._paper = this.paperMap;
     this.touchRun = false;
@@ -226,7 +243,7 @@ export class Game {
       p.vx += iv.x * 260 * dt; p.vy += iv.y * 260 * dt;
       const f = Math.pow(0.4, dt);
       p.vx *= f; p.vy *= f;
-      const sp = Math.hypot(p.vx, p.vy), max = 135 * boost * ((this.profile.inv.skates || 0) > 0 ? 1.35 : 1);
+      const sp = Math.hypot(p.vx, p.vy), max = 135 * boost * 1.35; // ковзани є в усіх із самого початку
       if (sp > max) { p.vx *= max / sp; p.vy *= max / sp; }
     } else {
       const sp = (running ? RUN : WALK) * cold * boost;
@@ -271,6 +288,7 @@ export class Game {
     j.side = !j.side;
     const horiz = dir === 1 || dir === 2;
     this.footprints.push({ x: x + (horiz ? 0 : j.side ? -2 : 2), y: y - 1 + (horiz ? (j.side ? -1 : 1) : 0), t: this.time, ice, horiz, sc: this.sceneId });
+    if (!ice) sfx("step");
     if (this.footprints.length > 500) this.footprints.shift();
   }
 
@@ -376,6 +394,7 @@ export class Game {
     let sx = o.px + o.fw * 8;
     if (o.fw > 1) sx = clamp(p.x, o.px + 8, o.px + o.fw * 16 - 8);
     p.sit = { o, back };
+    sfx("sit");
     p.x = sx; p.y = o.py + o.fh * 16 - 3;
     p.dir = 0; p.vx = p.vy = 0; p.moving = false;
   }
@@ -391,6 +410,7 @@ export class Game {
   houseInfo(id) { return this.outdoor.houses.find((h) => h.id === id); }
 
   enterScene(scene, door) {
+    sfx("door");
     let map = this.scenes.get(scene);
     if (!map) {
       const [kind, key] = scene.split(":");
@@ -413,6 +433,7 @@ export class Game {
   }
 
   exitInterior() {
+    sfx("door");
     if (this.build) this.toggleBuild(false);
     const scene = this.sceneId;
     this.sceneId = "out";
@@ -438,14 +459,15 @@ export class Game {
         if (!ok) return;
       }
       if (!this.net?.online) {
-        if (this.myHouse) this.houses.delete(this.myHouse);
-        this.houses.set(id, { owner: "me", name: this.profile.name, layout: this.profile.layout });
+        if (this.myHouse) { this.houses.delete(this.myHouse); this.applyHouseColor(this.myHouse, null); }
+        this.houses.set(id, { owner: "me", name: this.profile.name, layout: this.profile.layout, color: this.profile.houseColor });
         this.myHouse = id;
-        this.ui.toast(`Тепер будинок №${it.num} — ваш! Натисніть «Облаштувати» (B) усередині.`);
+        this.applyHouseColor(id, this.profile.houseColor);
+        this.ui.toast(`Тепер будинок №${it.num} — ваш! Натисніть «Облаштувати» (B) усередині.`); sfx("house");
         this.enterScene("house:" + id, { tx: it.tx, ty: it.ty });
       } else {
         this.pendingHouse = { id, it, at: this.time };
-        this.net.send({ t: "claim", house: id, layout: this.profile.layout });
+        this.net.send({ t: "claim", house: id, layout: this.profile.layout, color: this.profile.houseColor });
       }
       return;
     }
@@ -466,6 +488,7 @@ export class Game {
     if (!hid) return;
     const h = this.houses.get(hid);
     const layout = this.isMine(h) ? this.profile.layout : h?.layout || [];
+    this.applyInterior(map, this.isMine(h) ? this.profile.houseColor : h?.color);
     map.furn = layout.filter((it) => FURN[it.t]).map((it) => makeObject("f_" + it.t, it.x, it.y, { v: it.v || 0 }));
     map.dyn = new Uint8Array(map.w * map.h);
     for (const o of map.furn) {
@@ -545,9 +568,10 @@ export class Game {
     const f = FURN[b.sel];
     const x = f.wall ? tx : tx, y = f.wall ? 1 : ty;
     if ((this.profile.furn[b.sel] || 0) <= 0) { this.ui.toast("Немає в рюкзаку — купіть у каталозі"); return; }
-    if (!this.placementOk(b.sel, x, y)) { this.ui.toast("Сюди не поставити"); return; }
+    if (!this.placementOk(b.sel, x, y)) { this.ui.toast("Сюди не поставити"); sfx("error"); return; }
     if (this.profile.layout.length >= 60) { this.ui.toast("Забагато меблів"); return; }
     this.profile.layout.push({ t: b.sel, x, y, v: b.v % (f.v || 1) });
+    sfx("place");
     furnAdd(this.profile, b.sel, -1);
     if ((this.profile.furn[b.sel] || 0) <= 0) b.sel = null;
     this.layoutChanged();
@@ -578,6 +602,7 @@ export class Game {
 
   // ---------- монорельс ----------
   startRide(dir) {
+    sfx("ride");
     this.cutscene = { type: "ride", dir, t: 0, dur: RIDE_TIME };
     this.player.sit = null;
     this.ui.setPrompt("");
@@ -637,6 +662,7 @@ export class Game {
       if (this.jobs.parcel) { this.ui.toast("Руки зайняті посилкою"); return; }
       invAdd(this.profile, id, -1);
       p.held = id; p.heldUntil = this.time + 30;
+      sfx("spark");
       this.ui.toast("Бенгальський вогник запалено! 30 секунд свята");
     } else if (it.gear === "photo") {
       this.takePhoto();
@@ -644,6 +670,7 @@ export class Game {
   }
 
   takePhoto() {
+    sfx("photo");
     this.flashUntil = this.time + 0.35;
     requestAnimationFrame(() => {
       try {
@@ -676,12 +703,12 @@ export class Game {
     if (j.fishing) return "fisher";
     if (j.parcel) return "post";
     if (j.rinkNext >= 0) return "skater";
-    if (j.shovel || this.time - this.lastShovel < 10) return "janitor";
     if (j.feedAt && this.time < j.feedAt - 30) return "herder";
     return "";
   }
 
   earn(n, why) {
+    sfx("coin");
     addCoins(this.profile, n, why);
     this.ui.toast(`+${n} ❄ — ${why}`, "coin");
     const p = this.player;
@@ -715,6 +742,7 @@ export class Game {
           j.shovel = null;
           this.profile.stats.shoveled++;
           this.lastShovel = this.time;
+          sfx("shovel");
           this.earn(3, "доріжку розчищено");
           setTimeout(() => this.spawnPile(), 8000 + Math.random() * 8000);
         }
@@ -745,7 +773,7 @@ export class Game {
     if (j.fishing) {
       const f = j.fishing;
       f.t += dt;
-      if (!f.bite && f.t > f.biteAt) { f.bite = true; f.biteT = f.t; }
+      if (!f.bite && f.t > f.biteAt) { f.bite = true; f.biteT = f.t; sfx("bite"); }
       if (f.bite && f.t > f.biteT + 1.0) {
         f.bite = false; f.biteAt = f.t + 2 + Math.random() * 4;
         this.ui.toast("Клювало, але зірвалося... чекаємо далі");
@@ -767,6 +795,7 @@ export class Game {
     if (!f.bite) { f.biteAt = f.t + 2 + Math.random() * 4; this.ui.toast("Зарано! Риба злякалася"); return; }
     const r = Math.random();
     this.jobs.fishing = null;
+    sfx("splash");
     if (r < 0.1) { invAdd(this.profile, "goldfish"); this.ui.toast("Ого! Золота рибка! Продайте її в кафе", "coin"); }
     else if (r < 0.92) { invAdd(this.profile, "fish"); this.ui.toast("Спіймано рибу! Продайте її в кафе"); }
     else { this.ui.toast("Це старий валянок... викинули назад"); }
@@ -811,6 +840,7 @@ export class Game {
       tx = p.x + d[0] * 80; ty = p.y + d[1] * 80;
     }
     this.addSnowball(p.x, p.y - 14, tx, ty);
+    sfx("throw");
     this.net?.send({ t: "snow", x: p.x, y: p.y - 14, tx, ty });
   }
 
@@ -825,6 +855,7 @@ export class Game {
       s.t += dt;
       if (s.t >= s.dur && !s.done) {
         s.done = true;
+        sfx("hit", this.hearVol(s.x1, s.y1));
         for (let i = 0; i < 10; i++) this.parts.push({ type: "snow", x: s.x1, y: s.y1, vx: (Math.random() - 0.5) * 70, vy: -Math.random() * 60, t: 0, life: 0.5 });
         const hitR = (x, y) => dist(x, y - 10, s.x1, s.y1) < 12;
         for (const r of this.remotes.values()) if (r.sc === this.sceneId && hitR(r.x, r.y)) r.splat = this.time + 1.5;
@@ -905,7 +936,38 @@ export class Game {
   onWelcome(m) {
     setServerTime(m.now);
     for (const pl of m.players) this.addRemote(pl);
-    for (const [id, h] of Object.entries(m.houses || {})) this.houses.set(id, h);
+    for (const [id, h] of Object.entries(m.houses || {})) { this.houses.set(id, h); this.applyHouseColor(id, h.color); }
+  }
+
+  // ---------- цвет будинку ----------
+  applyHouseColor(id, color) {
+    const o = this.outdoor.objects.find((x) => x.houseId === id);
+    if (!o) return;
+    o._def = o._def || { wall: o.wall, roof: o.roof };
+    const wall = color?.wall || o._def.wall, roof = color?.roof || o._def.roof;
+    if (o.wall === wall && o.roof === roof) return;
+    o.wall = wall; o.roof = roof;
+    prepareObject(o);
+  }
+
+  applyInterior(map, color) {
+    if (map._defInner === undefined) map._defInner = map.wallColor;
+    const c = color?.inner || map._defInner;
+    if (map.wallColor === c) return;
+    map.wallColor = c;
+    map.ground = renderGround(map);
+  }
+
+  setHouseColor(color) {
+    const p = this.profile;
+    p.houseColor = color && (color.wall || color.roof || color.inner) ? color : null;
+    saveProfile(p);
+    if (!this.myHouse) return;
+    const h = this.houses.get(this.myHouse);
+    if (h) h.color = p.houseColor;
+    this.applyHouseColor(this.myHouse, p.houseColor);
+    if (this.currentHouseId() === this.myHouse) this.applyInterior(this.map, p.houseColor);
+    if (this.net?.online) this.net.send({ t: "hcolor", color: p.houseColor });
   }
 
   addRemote(pl) {
@@ -942,16 +1004,20 @@ export class Game {
       case "chat": {
         const r = this.remotes.get(m.id);
         if (r && r.sc === this.sceneId) r.bubble = { text: m.text, me: m.me, until: this.time + 6 };
+        sfx("chat", r && r.sc === this.sceneId ? 1 : 0.5);
         this.ui.addChat({ name: m.name, text: m.text, me: m.me, away: r && r.sc !== this.sceneId });
         break;
       }
       case "emote": {
         const r = this.remotes.get(m.id);
-        if (r) r.emote = { e: m.e, until: this.time + 3 };
+        if (r) {
+          r.emote = { e: m.e, until: this.time + 3 };
+          if (r.sc === this.sceneId) sfx("e_" + m.e, 0.6 * this.hearVol(r.x, r.y));
+        }
         break;
       }
       case "snow": {
-        if (m.sc === this.sceneId) this.addSnowball(m.x, m.y, m.tx, m.ty);
+        if (m.sc === this.sceneId) { this.addSnowball(m.x, m.y, m.tx, m.ty); sfx("throw", 0.7 * this.hearVol(m.x, m.y)); }
         break;
       }
       case "house": {
@@ -959,16 +1025,18 @@ export class Game {
         if (m.owner == null) {
           this.houses.delete(m.house);
           if (this.myHouse === m.house) this.myHouse = null;
+          this.applyHouseColor(m.house, null);
           if (prev && this.currentHouseId() === m.house && !this.isMine(prev)) this.ui.toast(`${gw("Господар поїхав", "Господиня поїхала", this.ownerLook(prev))} — будинок знову вільний`);
         } else {
-          this.houses.set(m.house, { owner: m.owner, name: m.name, layout: m.layout || [] });
+          this.houses.set(m.house, { owner: m.owner, name: m.name, layout: m.layout || [], color: m.color || null });
+          this.applyHouseColor(m.house, m.color);
           if (m.owner === this.net?.id) {
             if (this.myHouse && this.myHouse !== m.house) this.houses.delete(this.myHouse);
             this.myHouse = m.house;
             if (this.pendingHouse && this.pendingHouse.id === m.house) {
               const it = this.pendingHouse.it;
               this.pendingHouse = null;
-              this.ui.toast(`Тепер будинок №${it.num} — ваш! Натисніть «Облаштувати» (B) усередині.`);
+              this.ui.toast(`Тепер будинок №${it.num} — ваш! Натисніть «Облаштувати» (B) усередині.`); sfx("house");
               this.enterScene("house:" + m.house, { tx: it.tx, ty: it.ty });
             }
           }
@@ -1011,8 +1079,12 @@ export class Game {
     this.net?.send({ t: "chat", text, me });
   }
 
+  // гучність чужого звуку залежно від відстані
+  hearVol(x, y) { return Math.max(0, 1 - dist(x, y, this.player.x, this.player.y) / 320); }
+
   sendEmote(e) {
     this.player.emote = { e, until: this.time + 3 };
+    sfx("e_" + e);
     this.net?.send({ t: "emote", e });
   }
 
@@ -1258,12 +1330,26 @@ export class Game {
   drawPerson(v, pl, X, Y, self) {
     const sit = self ? !!pl.sit : pl.a === "sit";
     const moving = self ? pl.moving : pl.m;
-    const dir = self ? pl.dir : pl.d | 0;
+    let dir = self ? pl.dir : pl.d | 0;
     let frame = self ? pl.frame : moving ? Math.floor(pl.anim) % 4 : 0;
     const skate = tileAt(this.map, pl.x, pl.y) === T.ICE;
     if (sit) frame = 0;
+    // рух тіла під час емоції
+    let ox = 0, oy = 0;
+    const es = !moving && emoteState(pl, this.time);
+    if (es) {
+      const t = es.t;
+      if (es.e === "laugh") oy = -Math.round(Math.abs(Math.sin(t * 16)) * 1.6);
+      else if (es.e === "wow" && t < 0.55) oy = -Math.round(Math.sin((t / 0.55) * Math.PI) * 7);
+      else if (es.e === "cold") ox = Math.floor(t * 28) % 2 ? 1 : -1;
+      else if (es.e === "dance" && !sit) { oy = -Math.round(Math.abs(Math.sin(t * 9)) * 2.5); dir = [0, 2, 0, 1][Math.floor(t * 3) % 4]; frame = Math.floor(t * 6) % 4; }
+      else if (es.e === "what" && t < 2.2 && !sit) dir = [0, 1, 0, 2][Math.floor(t * 2.2) % 4];
+      else if (es.e === "heart") oy = -Math.round(Math.max(0, Math.sin(t * 5)) * 1);
+      else if (es.e === "wave" && !sit) dir = 0;
+      else if (es.e === "star" && t < 0.5) oy = -Math.round(Math.sin((t / 0.5) * Math.PI) * 5);
+    }
     const spr = getCharSprite(pl.look || this.profile.look, dir, frame, sit, skate);
-    let sx = X(pl.x) - CAX, sy = Y(pl.y) - CAY;
+    let sx = X(pl.x) - CAX + ox, sy = Y(pl.y) - CAY + oy;
 
     v.drawImage(spr, sx, sy);
     if (pl.splat && this.time < pl.splat) {
@@ -1606,10 +1692,9 @@ export class Game {
       const top = pl.y - 31 + (sit ? 3 : 0);
       const near = self ? 1 : clamp(1.4 - dist(pl.x, pl.y, p.x, p.y) / 260, 0.55, 1);
       const yTop = this.nameplate(ctx, SX(pl.x), SY(top), name || "Мандрівник", { self, look, role, alpha: near });
-      const em = pl.emote;
-      if (em && this.time < em.until) {
-        const s = EMOTES[em.e] || "!";
-        this.bubble(ctx, s, SX(pl.x), yTop, fs * 1.2, false);
+      const es = emoteState(pl, this.time);
+      if (es) {
+        this.drawEmoteFx(ctx, es, SX(pl.x), SY(pl.y - 22 + (sit ? 3 : 0)), yTop, z, fs);
       } else if (pl.bubble) {
         const txt = pl.bubble.me ? `* ${name} ${pl.bubble.text} *` : pl.bubble.text;
         this.bubble(ctx, txt, SX(pl.x), yTop, fs, pl.bubble.me);
@@ -1635,6 +1720,106 @@ export class Game {
         this.text(ctx, `№${parcel.num}`, ax, ay - fs * 1.4, fs, "#ffd23c");
       }
     }
+  }
+
+  // ---------- анімації емоцій (поверх світу, у пікселях екрана) ----------
+  bitmap(ctx, bm, x, y, u, color, alpha = 1) {
+    ctx.globalAlpha = alpha;
+    const w = bm[0].length, h = bm.length;
+    const x0 = Math.round(x - (w * u) / 2), y0 = Math.round(y - h * u);
+    ctx.fillStyle = "rgba(20,14,30,0.85)";
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (bm[j][i] === "X") ctx.fillRect(x0 + i * u - u, y0 + j * u, u * 3, u), ctx.fillRect(x0 + i * u, y0 + j * u - u, u, u * 3);
+    ctx.fillStyle = color;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (bm[j][i] === "X") ctx.fillRect(x0 + i * u, y0 + j * u, u, u);
+    ctx.globalAlpha = 1;
+  }
+
+  drawEmoteFx(ctx, es, x, headY, yTop, z, fs) {
+    const t = es.t, u = Math.max(2, Math.round(z * 0.75));
+    const fade = t > 2.5 ? Math.max(0, (3 - t) / 0.5) : 1;
+    const pop = Math.min(1, t / 0.18);
+    ctx.save();
+    switch (es.e) {
+      case "heart":
+        for (let i = 0; i < 5; i++) {
+          const tt = t - i * 0.35;
+          if (tt < 0 || tt > 1.6) continue;
+          const k = tt / 1.6;
+          const hx = x + Math.sin(tt * 5 + i * 2) * z * 5 + (i % 2 ? 1 : -1) * z * 3;
+          const hy = yTop - k * z * 22;
+          this.bitmap(ctx, BM.heart, hx, hy, Math.max(1, Math.round(u * (0.7 + (1 - Math.abs(0.5 - k)) * 0.5))), i % 2 ? "#ff5a8a" : "#e0304a", 1 - k * 0.8);
+        }
+        break;
+      case "wave": {
+        const ang = Math.sin(t * 12) * 0.5;
+        ctx.translate(x + z * 9, headY);
+        ctx.rotate(ang);
+        this.bitmap(ctx, BM.hand, 0, z * 2, u, "#f1c39e", fade);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        this.bubble(ctx, "Привіт!", x, yTop, fs, false);
+        break;
+      }
+      case "laugh": {
+        const letters = ["Х", "А", "-", "Х", "А"];
+        letters.forEach((l, i) => {
+          const by = yTop - fs * 0.6 - Math.abs(Math.sin(t * 10 + i * 0.9)) * z * 3;
+          this.text(ctx, l, x - fs * 2.8 + i * fs * 1.4, by, fs * 1.3, i % 2 ? "#ffe07a" : "#ffffff", "center", `rgba(15,18,35,${fade})`);
+        });
+        break;
+      }
+      case "wow": {
+        const s = 1 + (1 - pop) * 0.8 + Math.sin(t * 8) * 0.05;
+        ctx.globalAlpha = fade;
+        ctx.strokeStyle = "#ffd23c"; ctx.lineWidth = u;
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + t * 1.5, r0 = fs * 1.6, r1 = r0 + fs * (0.6 + 0.4 * Math.sin(t * 10 + i));
+          const cy = yTop - fs * 1.3;
+          ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(x + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        this.text(ctx, "!", x, yTop - fs * 0.4, fs * 2.6 * s, "#ffd23c", "center", `rgba(15,18,35,${fade})`);
+        break;
+      }
+      case "what": {
+        ctx.translate(x, yTop - fs * 0.6);
+        ctx.rotate(Math.sin(t * 4) * 0.35);
+        this.text(ctx, "?", 0, Math.sin(t * 6) * z, fs * 2.4, "#9fd8ff", "center", `rgba(15,18,35,${fade})`);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        break;
+      }
+      case "cold": {
+        for (let i = 0; i < 3; i++) {
+          const a = t * 2.4 + (i * Math.PI * 2) / 3;
+          this.bitmap(ctx, BM.flake, x + Math.cos(a) * z * 12, headY + Math.sin(a) * z * 4 - z * 2, Math.max(1, Math.round(u * 0.6)), "#bfe9ff", fade);
+        }
+        const jx = (Math.floor(t * 30) % 2 ? 1 : -1) * z * 0.6;
+        this.text(ctx, "Брр!", x + jx, yTop - fs * 0.5, fs * 1.4, "#7ac8ff", "center", `rgba(15,18,35,${fade})`);
+        break;
+      }
+      case "zzz":
+        for (let i = 0; i < 3; i++) {
+          const tt = (t + i * 0.6) % 1.8, k = tt / 1.8;
+          this.text(ctx, "Z", x + z * 4 + k * z * 12, yTop - fs * 0.3 - k * z * 18, fs * (0.9 + k * 1.1), "#e6dcff", "center", `rgba(15,18,35,${(1 - k) * fade})`);
+        }
+        break;
+      case "dance":
+      case "music":
+        for (let i = 0; i < 4; i++) {
+          const tt = (t + i * 0.45) % 1.8, k = tt / 1.8;
+          const side = i % 2 ? 1 : -1;
+          this.text(ctx, "♪", x + side * (z * 6 + k * z * 8), yTop - fs * 0.2 - k * z * 16 + Math.sin(tt * 8) * z, fs * 1.6, ["#ffd25a", "#ff8ab8", "#9dffc8", "#9fd8ff"][i], "center", `rgba(15,18,35,${(1 - k) * fade})`);
+        }
+        break;
+      case "star":
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + t * 2, r = z * (4 + Math.min(1, t / 0.6) * 10);
+          this.bitmap(ctx, BM.star, x + Math.cos(a) * r, headY - z * 4 + Math.sin(a) * r * 0.6, Math.max(1, Math.round(u * 0.7)), i % 2 ? "#ffd25a" : "#fff2a8", fade);
+        }
+        break;
+      default:
+        this.bubble(ctx, EMOTES[es.e] || "!", x, yTop, fs * 1.2, false);
+    }
+    ctx.restore();
   }
 
   // мягкое затемнение краёв экрана

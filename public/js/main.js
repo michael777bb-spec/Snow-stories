@@ -1,6 +1,6 @@
 // Точка входа: меню, выбор карты, подключение
 import { TILE, gameHour, makeCanvas, MAX_PLAYERS, escapeHtml, setHourOverride, hash2 } from "./util.js";
-import { loadProfile, saveProfile } from "./profile.js";
+import { loadProfile, saveProfile, flushProfile } from "./profile.js";
 import { UI, CharEditor, coinHtml, IS_TOUCH } from "./ui.js";
 import { installTextures, ico, iconUrl } from "./icons.js";
 import { Game } from "./game.js";
@@ -254,6 +254,11 @@ function exitToMenu() {
 window.snow = { get game() { return game; }, hour: setHourOverride, profile };
 
 window.addEventListener("beforeunload", () => net?.close());
+// при закрытии вкладки или сворачивании приложения — сразу сохраняем в облако
+window.addEventListener("pagehide", () => flushProfile(profile));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushProfile(profile); });
+saveProfile(profile);
+$("#menu-restore").onclick = () => ui.openRestore(() => { editor = new CharEditor($("#editor"), profile); renderMaps(); });
 $("#menu-wallet").onclick = () => ui.openWallet();
 document.querySelectorAll("[data-ico]").forEach((e) => (e.innerHTML = ico(e.dataset.ico)));
 $("#menu-foot").innerHTML = IS_TOUCH

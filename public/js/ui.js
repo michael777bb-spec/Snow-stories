@@ -1,15 +1,18 @@
 // Интерфейс: редактор персонажа, HUD, чат, гаманець, рюкзак, карта, магазины, мини-игры, сенсорное управление
 import { PAL, HATS, COATS, GLASSES, HAIR_STYLES, MAX_PLAYERS, TILE, escapeHtml, clockText, gameHour, nightness, randomLookKeep, makeCanvas, guessGender, g as gw, hash2 } from "./util.js";
 import { getCharSprite, ITEMS, DRINKS, FOODS, GEAR, itemIcon } from "./sprites.js";
-import { FURN, furnIcon } from "./world.js";
+import { FURN, furnIcon, WALLS, HOUSE_ROOFS, HOUSE_INNER } from "./world.js";
 import { MAP_INFO } from "./maps.js";
-import { saveProfile, addCoins, invAdd, furnAdd } from "./profile.js";
+import { saveProfile, addCoins, invAdd, furnAdd, cloud, formatCode, parseCode, fetchCloudProfile, normalizeProfile, flushProfile } from "./profile.js";
 import { ico, iconUrl, iconCanvas } from "./icons.js";
 import { drawPanorama } from "./panorama.js";
+import { sfx, isMuted, setMuted } from "./sfx.js";
 const hh = (x, y, s) => Math.floor(hash2(x, y, s) * 1e6);
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+// колесо емоцій: [ключ, іконка, назва]
+const EMOTE_WHEEL = [["wave", "hand", "Привіт"], ["heart", "heart", "Любов"], ["laugh", "laughface", "Сміх"], ["wow", "wowface", "Ого!"], ["dance", "note", "Танець"], ["cold", "brr", "Брр!"], ["zzz", "zzz", "Сон"], ["what", "question", "Що?"]];
 export const IS_TOUCH = typeof window !== "undefined" && ("ontouchstart" in window || navigator.maxTouchPoints > 0);
 
 export function coinHtml(n, cls = "") {
@@ -334,13 +337,14 @@ export class UI {
         <div class="toolbar panel">
           ${tb("inv", "bag", "Рюкзак", "I")}
           ${tb("map", "map", "Карта", "M")}
-          ${tb("emote", "smile", "Емоції", "")}
+          ${tb("emote", "smile", "Емоції", "Q")}
+          ${tb("sound", isMuted() ? "mute" : "sound", "Звук", "")}
           ${tb("build", "house", "Облаштувати", "B", "hidden")}
           ${tb("help", "help", "Допомога", "H")}
           ${tb("exit", "exit", "Вихід", "", "danger")}
         </div>
       </div>
-      <div id="emote-bar" class="panel emote-bar hidden"></div>
+      <div id="emote-wheel" class="ewheel hidden"><div class="ew-ring"><div class="ew-center"><b id="ew-name">Емоції</b><small>${IS_TOUCH ? "оберіть" : "1–8 або клік"}</small></div></div></div>
       <div class="minimap" id="minimap" title="Відкрити карту (M)">
         <canvas id="mm-cv" width="132" height="132"></canvas>
         <div class="mm-n">N</div>
@@ -378,13 +382,19 @@ export class UI {
     $("#chat-send").addEventListener("mousedown", (e) => { e.preventDefault(); send(); });
     inp.addEventListener("focus", () => { this.root.classList.add("chatting"); this.game?.keys.clear(); });
     inp.addEventListener("blur", () => this.root.classList.remove("chatting"));
-    const eb = $("#emote-bar");
-    const em = { heart: "♥", laugh: "XD", wave: "Привіт!", star: "★", what: "?", wow: "!", zzz: "zZz", cold: "Брр!" };
-    for (const [k, v] of Object.entries(em)) {
-      const b = el("button", "btn small", escapeHtml(v));
-      b.onclick = () => { this.game?.sendEmote(k); eb.classList.add("hidden"); };
-      eb.appendChild(b);
-    }
+    // колесо емоцій
+    const wheel = $("#emote-wheel"), ring = wheel.querySelector(".ew-ring");
+    EMOTE_WHEEL.forEach(([k, icon, name], i) => {
+      const a = (i / EMOTE_WHEEL.length) * Math.PI * 2 - Math.PI / 2;
+      const b = el("button", "ew-btn", `${ico(icon)}<span>${name}</span><kbd>${i + 1}</kbd>`);
+      b.style.setProperty("--x", Math.cos(a).toFixed(3));
+      b.style.setProperty("--y", Math.sin(a).toFixed(3));
+      b.style.setProperty("--d", i * 25 + "ms");
+      b.onmouseenter = () => ($("#ew-name").textContent = name);
+      b.onclick = () => this.pickEmote(k);
+      ring.appendChild(b);
+    });
+    wheel.addEventListener("click", (e) => { if (e.target === wheel || e.target.closest(".ew-center")) this.toggleWheel(false); });
     this.setupTouch();
   }
 
@@ -443,7 +453,7 @@ export class UI {
     tap($("#t-f"), () => this.game?.throwSnowball());
     // фокус ввода должен происходить прямо в обработчике нажатия, иначе iOS не покажет клавиатуру
     $("#t-chat").addEventListener("click", () => { this.root.classList.add("chatting"); $("#chat-input").focus(); });
-    $("#t-emote").addEventListener("click", () => $("#emote-bar").classList.toggle("hidden"));
+    $("#t-emote").addEventListener("click", () => this.toggleWheel());
     // не даём странице масштабироваться жестами
     document.addEventListener("gesturestart", (e) => e.preventDefault());
     document.addEventListener("dblclick", (e) => e.preventDefault());
@@ -454,7 +464,13 @@ export class UI {
     if (!g) return;
     if (a === "inv") this.openBag();
     if (a === "wallet") this.openWallet();
-    if (a === "emote") $("#emote-bar").classList.toggle("hidden");
+    if (a === "emote") this.toggleWheel();
+    if (a === "sound") {
+      setMuted(!isMuted());
+      const img = this.root.querySelector("[data-act=sound] img");
+      if (img) img.src = iconUrl(isMuted() ? "mute" : "sound");
+      this.toast(isMuted() ? "Звук вимкнено" : "Звук увімкнено");
+    }
     if (a === "map") this.openMap();
     if (a === "build") g.toggleBuild();
     if (a === "help") this.openHelp();
@@ -467,11 +483,16 @@ export class UI {
       if (this.modal.onKey && this.modal.onKey(k)) return true;
       return true;
     }
+    if (this.wheelOpen()) {
+      const i = "12345678".indexOf(k);
+      if (i >= 0) { this.pickEmote(EMOTE_WHEEL[i][0]); return true; }
+      if (k === "escape" || k === "q" || k === "й") { this.toggleWheel(false); return true; }
+    }
+    if (k === "q" || k === "й") { this.toggleWheel(); return true; }
     if (k === "enter" || k === "t" || k === "е") { e.preventDefault(); $("#chat-input").focus(); return true; }
     if (k === "escape") {
       if (this.game.build) { this.game.toggleBuild(false); return true; }
       if (this.game.cutscene) return false;
-      if (!$("#emote-bar").classList.contains("hidden")) { $("#emote-bar").classList.add("hidden"); return true; }
       this.action("exit");
       return true;
     }
@@ -484,6 +505,18 @@ export class UI {
   }
 
   blocksMovement() { return !!this.modal; }
+
+  wheelOpen() { return !$("#emote-wheel").classList.contains("hidden"); }
+  toggleWheel(on = !this.wheelOpen()) {
+    const w = $("#emote-wheel");
+    if (on === this.wheelOpen()) return;
+    w.classList.toggle("hidden", !on);
+    if (on) { $("#ew-name").textContent = "Емоції"; sfx("open"); w.classList.remove("show"); void w.offsetWidth; w.classList.add("show"); }
+  }
+  pickEmote(k) {
+    this.toggleWheel(false);
+    this.game?.sendEmote(k);
+  }
 
   onSceneChange(g) {
     $("[data-act=build]").classList.toggle("hidden", !g.canBuild());
@@ -614,6 +647,7 @@ export class UI {
     wrap.appendChild(box);
     wrap.addEventListener("mousedown", (e) => { if (e.target === wrap && !opts.sticky) this.closeModal(); });
     document.body.appendChild(wrap);
+    sfx("open");
     this.modal = { wrap, box, body, onKey: opts.onKey, onClose: opts.onClose, refresh: () => bodyFn(body) };
     bodyFn(body);
     return this.modal;
@@ -624,6 +658,7 @@ export class UI {
     const m = this.modal;
     this.modal = null;
     m.wrap.remove();
+    sfx("close");
     m.onClose?.();
   }
 
@@ -657,7 +692,7 @@ export class UI {
             <div class="help-card"><h4>${ico("chat")} Спілкування</h4>
               <p>${k("Enter")} — чат</p><p><b>/me текст</b> — RP-дія</p></div>
             <div class="help-card"><h4>${ico("bag")} Вікна</h4>
-              <p>${k("I")} рюкзак · ${k("K")} гаманець</p><p>${k("M")} карта · ${k("B")} облаштувати будинок</p><p>${k("Esc")} — закрити</p></div>
+              <p>${k("I")} рюкзак · ${k("K")} гаманець · ${k("Q")} емоції</p><p>${k("M")} карта · ${k("B")} облаштувати будинок</p><p>${k("Esc")} — закрити</p></div>
           </div>
           <hr>
           <p>${ico("coin")} <b>Заробіток:</b> кола на ковзанці (Aurora), зміна бариста в будь-якому кафе, прибирання снігу (Amela), доставка посилок, риболовля й годування оленів (Winterfell). Поки працюєте, над вами світиться табличка професії.</p>
@@ -693,7 +728,7 @@ export class UI {
                   <span>З нами з ${since}</span>
                 </div>
               </div>
-              <div class="id-strip"></div>
+              <div class="id-code"><span>Код гравця</span><b>${formatCode(p.code)}</b><button class="btn tiny" id="copy-code">Скопіювати</button></div>
             </div>
             <div class="club-card"><span>${ico("star")} Клубна картка «Сніжинка»</span><small>Кіл на ковзанці: ${p.stats.laps} · Горнят: ${p.stats.cups}</small></div>
           </div>
@@ -710,8 +745,18 @@ export class UI {
               <div class="r-total"><span>Витрачено</span><b>-${p.spent || 0}</b></div>
             </div>
           </div>
-        </div>`;
-    }, { icon: "wallet", cls: "wallet-modal", bare: true, onKey: (k) => { if (k === "k" || k === "л") { this.closeModal(); return true; } return false; } });
+        </div>
+        <div class="cloud-line"><span class="cloud-st"></span><span>Прогрес зберігається на цьому пристрої та в хмарі. На іншому пристрої відкрийте меню → «Відновити за кодом».</span></div>`;
+      const st = b.querySelector(".cloud-st");
+      const upd = () => { st.className = "cloud-st " + cloud.status; st.textContent = { saved: "Збережено в хмарі", saving: "Зберігаємо...", offline: "Хмара недоступна — збережено на пристрої", idle: "Збережено на пристрої" }[cloud.status] || ""; };
+      upd();
+      cloud.listeners.add(upd);
+      b.querySelector("#copy-code").onclick = () => {
+        const txt = formatCode(p.code);
+        (navigator.clipboard?.writeText(txt) || Promise.reject()).then(() => this.toast("Код скопійовано: " + txt), () => this.toast("Ваш код: " + txt));
+      };
+      flushProfile(p);
+    }, { icon: "wallet", cls: "wallet-modal", onClose: () => cloud.listeners.clear(), bare: true, onKey: (k) => { if (k === "k" || k === "л") { this.closeModal(); return true; } return false; } });
   }
 
   // ---------- рюкзак ----------
@@ -769,7 +814,7 @@ export class UI {
           use.onclick = () => { if (it.gear === "photo") this.closeModal(); g.useGear(it.id); if (this.modal) { if (!(p.inv[it.id] > 0)) sel = null; this.modal.refresh(); } };
           det.appendChild(use);
         }
-      } else det.innerHTML = `<div class="txt"><span>${entries.length ? "Оберіть предмет у кишеньці." : pocket === "food" ? "Порожньо. Зазирніть у кафе!" : pocket === "gear" ? "Речей поки немає — купіть у крамниці (ліхтарик, гітара, ковзани...)" : pocket === "catch" ? "Улову немає — порибальте у Winterfell." : "Усі меблі розставлено або їх немає. Купіть у крамниці."}</span></div>`;
+      } else det.innerHTML = `<div class="txt"><span>${entries.length ? "Оберіть предмет у кишеньці." : pocket === "food" ? "Порожньо. Зазирніть у кафе!" : pocket === "gear" ? "Речей поки немає — купіть у крамниці (ліхтарик, гітара, кулька...)" : pocket === "catch" ? "Улову немає — порибальте у Winterfell." : "Усі меблі розставлено або їх немає. Купіть у крамниці."}</span></div>`;
       body.appendChild(det);
       bag.appendChild(body);
       const s = p.stats;
@@ -779,6 +824,45 @@ export class UI {
   }
 
   openInventory() { this.openBag(); }
+
+  // відновлення прогресу за кодом (з іншого пристрою чи браузера)
+  openRestore(onDone) {
+    const p = this.profile;
+    this.openModal("Відновити прогрес", (b) => {
+      b.innerHTML = `<p>Введіть код гравця з кошелька на іншому пристрої. Поточний прогрес на цьому пристрої буде замінено.</p>
+        <p class="hint">Ваш поточний код: <b>${formatCode(p.code)}</b></p>`;
+      const row = el("div", "name-row");
+      const inp = el("input");
+      inp.placeholder = "XXXX-XXXX-XXXX";
+      inp.maxLength = 16;
+      inp.autocapitalize = "characters";
+      const go = el("button", "btn green", "Відновити");
+      row.append(inp, go);
+      b.appendChild(row);
+      const msg = el("p", "hint");
+      b.appendChild(msg);
+      inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") go.click(); });
+      go.onclick = async () => {
+        const code = parseCode(inp.value);
+        if (!code) { msg.textContent = "Код має складатися з 12 літер і цифр."; return; }
+        go.disabled = true; msg.textContent = "Шукаємо...";
+        try {
+          const data = await fetchCloudProfile(code);
+          if (!data) { msg.textContent = "Такого коду не знайдено."; go.disabled = false; return; }
+          const np = normalizeProfile({ ...data, code });
+          for (const k of Object.keys(p)) delete p[k];
+          Object.assign(p, np);
+          saveProfile(p);
+          this.closeModal();
+          this.toast(`Прогрес відновлено: ${p.name || "Мандрівник"}, ${p.coins} сніжинок`);
+          onDone?.();
+        } catch {
+          msg.textContent = "Сервер недоступний, спробуйте пізніше."; go.disabled = false;
+        }
+      };
+      setTimeout(() => inp.focus(), 50);
+    }, { icon: "wallet", cls: "small-modal" });
+  }
   openWardrobe() { this._pocket = "clothes"; this.openBag(); }
 
   lookChanged() {
@@ -831,7 +915,7 @@ export class UI {
           </div>
           <div class="pm-legend">
             <span><i class="lg house"></i>Будинок</span><span><i class="lg free"></i>Вільний</span><span><i class="lg cafe"></i>Кафе</span>
-            <span><i class="lg shop"></i>Крамниця</span><span><i class="lg post"></i>Пошта</span><span><i class="lg ice"></i>Лід, вода</span>
+            <span><i class="lg shop"></i>Крамниця</span><span><i class="lg post"></i>Пошта</span><span><i class="lg furn"></i>Меблі</span><span><i class="lg ice"></i>Лід, вода</span>
             <span><i class="lg me"></i>Ви</span><span><i class="lg other"></i>Гравці</span>
           </div>
         </div>`;
@@ -859,8 +943,9 @@ export class UI {
   openShop(kind, placeName) {
     const g = this.game, p = this.profile;
     const buy = (price, note, fn) => {
-      if (p.coins < price) { this.toast("Бракує сніжинок. Попрацюйте!"); return; }
+      if (p.coins < price) { this.toast("Бракує сніжинок. Попрацюйте!"); sfx("error"); return; }
       addCoins(p, -price, note);
+      sfx("buy");
       fn();
       this.modal?.refresh();
     };
@@ -904,7 +989,7 @@ export class UI {
       }, { icon: "coin", cls: "shop-modal" });
       return;
     }
-    let tab = this._shopTab || "clothes";
+    let tab = kind === "furniture" ? "furn" : (this._shopTab || "clothes");
     this.openModal(placeName || "Крамниця", (b) => {
       b.innerHTML = "";
       b.appendChild(head());
@@ -976,8 +1061,8 @@ export class UI {
     };
     const answer = (id) => {
       if (st.done || !st.order) return;
-      if (id === st.order.want) { st.ok++; st.earned += 4; this.flash = "ok"; }
-      else this.flash = "bad";
+      if (id === st.order.want) { st.ok++; st.earned += 4; this.flash = "ok"; sfx("coin"); }
+      else { this.flash = "bad"; sfx("error"); }
       st.order = null;
       this.modal?.refresh();
       setTimeout(next, 350);
@@ -1039,17 +1124,59 @@ export class UI {
     const bar = $("#build-bar");
     bar.classList.toggle("hidden", !on);
     document.body.classList.toggle("building", !!on);
-    if (!on) return;
+    if (!on) { document.body.style.removeProperty("--bb-h"); return; }
     const p = this.profile;
     bar.innerHTML = "";
-    const head = el("div", "build-head", `${ico("house")}<b>Облаштування</b><span class="hint">${IS_TOUCH ? "Торкніться підлоги — поставити, речі — взяти" : "ЛКМ — поставити/взяти · ПКМ — прибрати в рюкзак · R — колір"}</span>`);
-    const rot = el("button", "btn small", "Колір");
-    rot.title = "Змінити варіант (R)";
-    rot.onclick = () => g.cycleVariant();
+    const tab = this.buildTab || "furn";
+    const head = el("div", "build-head", `${ico("house")}`);
+    const tabs = el("div", "build-tabs");
+    for (const [k, n] of [["furn", "Меблі"], ["color", "Колір будинку"]]) {
+      const t = el("button", "tab" + (tab === k ? " on" : ""), n);
+      t.onclick = () => { this.buildTab = k; this.showBuild(true, g); };
+      tabs.appendChild(t);
+    }
+    head.appendChild(tabs);
+    head.appendChild(el("span", "hint", tab === "color" ? "Колір бачать усі гравці й він переїде з вами в наступний будинок" : IS_TOUCH ? "Торкніться підлоги — поставити, речі — взяти" : "ЛКМ — поставити/взяти · ПКМ — у рюкзак · R — варіант"));
+    if (tab === "furn") {
+      const rot = el("button", "btn small", "Варіант");
+      rot.title = "Змінити варіант меблів (R)";
+      rot.onclick = () => g.cycleVariant();
+      head.appendChild(rot);
+    }
     const done = el("button", "btn small green", "Готово");
     done.onclick = () => g.toggleBuild(false);
-    head.append(rot, done);
+    head.appendChild(done);
     bar.appendChild(head);
+    const fitJoy = () => requestAnimationFrame(() => document.body.style.setProperty("--bb-h", bar.offsetHeight + "px"));
+    if (tab === "color") {
+      const cur = p.houseColor || {};
+      const rows = [
+        ["wall", "Стіни ззовні", Object.entries(WALLS).map(([k, v]) => [k, v[0]])],
+        ["roof", "Дах", HOUSE_ROOFS.map((c) => [c, c])],
+        ["inner", "Стіни всередині", HOUSE_INNER.map((c) => [c, c])],
+      ];
+      const box = el("div", "house-colors");
+      for (const [key, label, list] of rows) {
+        const row = el("div", "hc-row");
+        row.appendChild(el("span", "opt-label", label));
+        const sw = el("div", "hc-swatches");
+        const def = el("button", "sw none" + (!cur[key] ? " on" : ""));
+        def.title = "Як було";
+        def.onclick = () => { g.setHouseColor({ ...p.houseColor, [key]: null }); this.showBuild(true, g); };
+        sw.appendChild(def);
+        for (const [v, c] of list) {
+          const b = el("button", "sw" + (cur[key] === v ? " on" : ""));
+          b.style.setProperty("--c", c);
+          b.onclick = () => { g.setHouseColor({ ...p.houseColor, [key]: v }); this.showBuild(true, g); };
+          sw.appendChild(b);
+        }
+        row.appendChild(sw);
+        box.appendChild(row);
+      }
+      bar.appendChild(box);
+      fitJoy();
+      return;
+    }
     const list = el("div", "build-list");
     for (const [id, f] of Object.entries(FURN)) {
       const n = p.furn[id] || 0;
@@ -1074,6 +1201,7 @@ export class UI {
       list.appendChild(it);
     }
     bar.appendChild(list);
+    fitJoy();
   }
 }
 

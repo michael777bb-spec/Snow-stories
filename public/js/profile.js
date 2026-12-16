@@ -1,7 +1,9 @@
-// Профиль игрока: внешность, монеты, инвентарь, обстановка дома (localStorage)
+// Профиль игрока: внешность, монеты, инвентарь, обстановка и цвет дома.
+// Хранится сразу в localStorage и копией на сервере (облачное сохранение по коду игрока).
 import { DEFAULT_LOOK } from "./util.js";
 
 const KEY = "snowstories.profile.v1";
+const CODE_ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 const STARTER = {
   name: "",
@@ -11,39 +13,109 @@ const STARTER = {
   furn: { bed: 1, rug: 1, lamp: 1, chair: 1, table: 1, plant: 1 },
   owned: [],
   layout: [],
+  houseColor: null,
   stats: { laps: 0, fish: 0, deliveries: 0, cups: 0, shoveled: 0 },
   history: [],
   earned: 0,
   spent: 0,
   gManual: false,
   since: 0,
+  code: "",
 };
+
+export function newCode() {
+  const b = new Uint8Array(12);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => CODE_ABC[x % CODE_ABC.length]).join("");
+}
+export function formatCode(c) { return String(c || "").replace(/(.{4})(?=.)/g, "$1-"); }
+export function parseCode(s) {
+  const c = String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
+  return /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{12}$/.test(c) ? c : null;
+}
+
+// приводим сохранённые данные к актуальному формату
+export function normalizeProfile(p) {
+  const out = {
+    ...structuredClone(STARTER), ...p,
+    look: { ...DEFAULT_LOOK, ...(p.look || {}) },
+    inv: { ...(p.inv || {}) }, furn: { ...(p.furn || {}) },
+    stats: { ...STARTER.stats, ...(p.stats || {}) },
+    owned: Array.isArray(p.owned) ? p.owned : [],
+    layout: Array.isArray(p.layout) ? p.layout : [],
+    history: Array.isArray(p.history) ? p.history.slice(-30) : [],
+    houseColor: p.houseColor && typeof p.houseColor === "object" ? p.houseColor : null,
+  };
+  delete out.savedAt;
+  // коньки теперь есть у всех с самого начала — возвращаем деньги за купленные
+  if (out.inv.skates) {
+    out.coins += 40 * out.inv.skates;
+    delete out.inv.skates;
+  }
+  if (!out.code) out.code = newCode();
+  return out;
+}
 
 export function loadProfile() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const p = JSON.parse(raw);
-      return {
-        ...structuredClone(STARTER), ...p,
-        look: { ...DEFAULT_LOOK, ...(p.look || {}) },
-        inv: { ...(p.inv || {}) }, furn: { ...(p.furn || {}) },
-        stats: { ...STARTER.stats, ...(p.stats || {}) },
-        owned: Array.isArray(p.owned) ? p.owned : [],
-        layout: Array.isArray(p.layout) ? p.layout : [],
-        history: Array.isArray(p.history) ? p.history.slice(-30) : [],
-      };
+      const p = normalizeProfile(JSON.parse(raw));
+      writeLocal(p);
+      return p;
     }
   } catch { /* повреждённый профиль — начинаем заново */ }
-  return { ...structuredClone(STARTER), since: Date.now() };
+  const p = { ...structuredClone(STARTER), since: Date.now(), code: newCode() };
+  writeLocal(p);
+  return p;
 }
 
-let saveTimer = null;
+function writeLocal(p) {
+  try { localStorage.setItem(KEY, JSON.stringify(p)); } catch {}
+}
+
+// ---------- облако ----------
+let cloudTimer = null, cloudBusy = false, cloudDirty = false;
+export const cloud = { status: "idle", savedAt: 0, listeners: new Set() };
+function setCloud(status) { cloud.status = status; for (const f of cloud.listeners) f(cloud); }
+
+async function pushCloud(p, keepalive = false) {
+  if (!p.code) return;
+  if (cloudBusy && !keepalive) { cloudDirty = true; return; }
+  cloudBusy = true; cloudDirty = false;
+  setCloud("saving");
+  try {
+    const r = await fetch("/api/profile/" + p.code, { method: "PUT", body: JSON.stringify(p), keepalive, headers: { "content-type": "application/json" } });
+    if (!r.ok) throw new Error(r.status);
+    cloud.savedAt = (await r.json()).savedAt || Date.now();
+    setCloud("saved");
+  } catch {
+    setCloud("offline");
+  } finally {
+    cloudBusy = false;
+    if (cloudDirty) scheduleCloud(p, 1500);
+  }
+}
+function scheduleCloud(p, ms = 2500) {
+  clearTimeout(cloudTimer);
+  cloudTimer = setTimeout(() => pushCloud(p), ms);
+}
+export function flushProfile(p) {
+  writeLocal(p);
+  clearTimeout(cloudTimer);
+  pushCloud(p, true);
+}
+export async function fetchCloudProfile(code) {
+  const r = await fetch("/api/profile/" + code, { cache: "no-store" });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error("http " + r.status);
+  return r.json();
+}
+
+// сохраняем сразу (без задержки), чтобы покупки не терялись при закрытии вкладки
 export function saveProfile(p) {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(p)); } catch {}
-  }, 150);
+  writeLocal(p);
+  scheduleCloud(p);
 }
 
 // note — подпись для истории кошелька

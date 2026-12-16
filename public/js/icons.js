@@ -170,6 +170,50 @@ const DRAW = {
     P.ctx.globalCompositeOperation = "destination-out"; P.d(8, 6, 2.4, "#000"); P.ctx.globalCompositeOperation = "source-over";
     P.r(7, 10, 2, 6, "#e27aa8"); P.r(5, 12, 6, 2, "#e27aa8");
   },
+  heart(P) {
+    const c = "#e0304a", l = "#ff7a9a";
+    P.r(2, 3, 5, 5, c); P.r(9, 3, 5, 5, c); P.r(1, 4, 14, 5, c); P.r(2, 9, 12, 2, c); P.r(4, 11, 8, 2, c); P.r(6, 13, 4, 1, c); P.r(7, 14, 2, 1, c);
+    P.r(3, 4, 2, 2, l); P.r(4, 6, 1, 1, "#ffffff");
+  },
+  laughface(P) {
+    P.d(8, 8, 7.4, "#f0c544"); P.d(7, 7, 5.5, "#ffd86a");
+    P.r(4, 5, 3, 1, "#3a2410"); P.r(9, 5, 3, 1, "#3a2410"); P.r(4, 4, 1, 1, "#3a2410"); P.r(11, 4, 1, 1, "#3a2410");
+    P.r(4, 9, 8, 4, "#3a2410"); P.r(5, 9, 6, 1, "#ffffff"); P.r(5, 12, 6, 1, "#e0453a");
+    P.r(1, 6, 2, 2, "#7ac8ff"); P.r(13, 6, 2, 2, "#7ac8ff");
+  },
+  wowface(P) {
+    P.d(8, 8, 7.4, "#f0c544"); P.d(7, 7, 5.5, "#ffd86a");
+    P.r(4, 4, 3, 3, "#ffffff"); P.r(9, 4, 3, 3, "#ffffff"); P.r(5, 5, 1, 1, "#3a2410"); P.r(10, 5, 1, 1, "#3a2410");
+    P.d(8, 11, 2.3, "#3a2410");
+  },
+  question(P) {
+    const c = "#5aa8e8";
+    P.r(4, 1, 8, 2, c); P.r(3, 2, 2, 4, c); P.r(11, 2, 2, 5, c); P.r(9, 6, 3, 2, c); P.r(7, 7, 3, 2, c); P.r(7, 9, 2, 2, c); P.r(7, 13, 2, 2, c);
+    P.r(5, 1, 3, 1, "#bfe9ff");
+  },
+  zzz(P) {
+    const c = "#c8b0ff";
+    P.r(7, 1, 7, 2, c); P.r(11, 3, 2, 1, c); P.r(9, 4, 2, 1, c); P.r(7, 5, 7, 2, c);
+    P.r(1, 8, 6, 2, c); P.r(4, 10, 2, 1, c); P.r(2, 11, 2, 1, c); P.r(1, 12, 6, 2, c);
+  },
+  note(P) {
+    const c = "#ff8ab8";
+    P.r(6, 1, 2, 10, c); P.r(8, 1, 5, 2, c); P.r(11, 3, 2, 2, c); P.d(5, 12, 3, c); P.r(4, 11, 2, 1, "#ffc2dc");
+  },
+  brr(P) {
+    const c = "#7ac8ff";
+    P.r(7, 0, 2, 16, c); P.r(0, 7, 16, 2, c);
+    for (let i = 0; i < 5; i++) { P.r(2 + i * 2, 2 + i * 2, 2, 2, c); P.r(12 - i * 2, 2 + i * 2, 2, 2, c); }
+    P.r(6, 6, 4, 4, "#ffffff");
+  },
+  sound(P) {
+    P.r(1, 5, 4, 6, "#dfe8f4"); P.r(5, 3, 2, 10, "#dfe8f4"); P.r(7, 1, 2, 14, "#dfe8f4");
+    P.r(11, 5, 1, 6, "#9fdcff"); P.r(13, 3, 1, 10, "#9fdcff");
+  },
+  mute(P) {
+    P.r(1, 5, 4, 6, "#8a8f99"); P.r(5, 3, 2, 10, "#8a8f99"); P.r(7, 1, 2, 14, "#8a8f99");
+    for (let i = 0; i < 5; i++) { P.r(10 + i, 5 + i, 1, 1, "#e0453a"); P.r(14 - i, 5 + i, 1, 1, "#e0453a"); }
+  },
   key(P) {
     P.r(0, 1, 16, 14, "#e8eef8"); P.r(0, 12, 16, 3, "#a9b6cc"); P.r(1, 2, 14, 1, "#ffffff");
   },
@@ -321,7 +365,7 @@ export function drawPaperMap(map, s = 4) {
       P(X + 1, Y + 1, 3, 2, "#6e9a64"); P(X + 1, Y + 3, 3, 1, "#4a7044");
     } else if (o.type === "building") {
       const w = o.fw * s, h = o.fh * s;
-      const roof = o.kind === "cafe" ? "#d9822b" : o.kind === "shop" ? "#3d7fd9" : o.kind === "post" ? "#2f8f87" : o.kind === "cabin" ? "#8a5530" : "#b5483f";
+      const roof = o.kind === "cafe" ? "#d9822b" : o.kind === "shop" ? "#3d7fd9" : o.kind === "post" ? "#2f8f87" : o.kind === "furn" ? "#8a4fb0" : o.kind === "cabin" ? "#8a5530" : "#b5483f";
       P(X, Y + 1, w, h - 1, PAPER.ink);
       P(X + 1, Y + 2, w - 2, h - 3, "#f6e8c8");
       P(X + 1, Y + 2, w - 2, Math.ceil((h - 3) * 0.55), roof);
