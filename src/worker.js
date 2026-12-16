@@ -137,7 +137,7 @@ export class GameRoom extends DurableObject {
   }
 
   publicPlayer(s) {
-    return { id: s.id, name: s.name, look: s.look, x: s.x, y: s.y, d: s.d, m: s.m, sc: s.sc, a: s.a, h: s.h };
+    return { id: s.id, name: s.name, look: s.look, x: s.x, y: s.y, d: s.d, m: s.m, sc: s.sc, a: s.a, h: s.h, r: s.r };
   }
 
   send(s, obj) {
@@ -175,7 +175,7 @@ export class GameRoom extends DurableObject {
     if (msg.t === "hello") {
       if (s.id) return;
       s.id = this.nextId++;
-      s.name = str(msg.name, 16).trim() || "Путник";
+      s.name = str(msg.name, 16).trim() || "Мандрівник";
       s.look = cleanLook(msg.look);
       s.x = num(msg.x, 0, 5000);
       s.y = num(msg.y, 0, 5000);
@@ -197,7 +197,8 @@ export class GameRoom extends DurableObject {
         s.sc = str(msg.sc, 32) || "out";
         s.a = str(msg.a, 12);
         s.h = str(msg.h, 16);
-        this.broadcast({ t: "s", id: s.id, x: s.x, y: s.y, d: s.d, m: s.m, sc: s.sc, a: s.a, h: s.h }, s);
+        s.r = str(msg.r, 12);
+        this.broadcast({ t: "s", id: s.id, x: s.x, y: s.y, d: s.d, m: s.m, sc: s.sc, a: s.a, h: s.h, r: s.r }, s);
         break;
       }
       case "chat": {

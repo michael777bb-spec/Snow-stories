@@ -12,6 +12,11 @@ const STARTER = {
   owned: [],
   layout: [],
   stats: { laps: 0, fish: 0, deliveries: 0, cups: 0, shoveled: 0 },
+  history: [],
+  earned: 0,
+  spent: 0,
+  gManual: false,
+  since: 0,
 };
 
 export function loadProfile() {
@@ -26,10 +31,11 @@ export function loadProfile() {
         stats: { ...STARTER.stats, ...(p.stats || {}) },
         owned: Array.isArray(p.owned) ? p.owned : [],
         layout: Array.isArray(p.layout) ? p.layout : [],
+        history: Array.isArray(p.history) ? p.history.slice(-30) : [],
       };
     }
   } catch { /* повреждённый профиль — начинаем заново */ }
-  return structuredClone(STARTER);
+  return { ...structuredClone(STARTER), since: Date.now() };
 }
 
 let saveTimer = null;
@@ -40,8 +46,16 @@ export function saveProfile(p) {
   }, 150);
 }
 
-export function addCoins(p, n) {
+// note — подпись для истории кошелька
+export function addCoins(p, n, note) {
+  n = Math.round(n);
   p.coins = Math.max(0, Math.round(p.coins + n));
+  if (n > 0) p.earned = (p.earned || 0) + n; else p.spent = (p.spent || 0) - n;
+  if (n) {
+    p.history = p.history || [];
+    p.history.push({ n, note: note || (n > 0 ? "дохід" : "покупка"), t: Date.now() });
+    if (p.history.length > 30) p.history.splice(0, p.history.length - 30);
+  }
   saveProfile(p);
 }
 

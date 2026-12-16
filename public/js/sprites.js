@@ -308,16 +308,27 @@ export function getCharSprite(look, dir, frame = 0, sit = false, skate = false) 
 
 // ---------- предметы ----------
 export const ITEMS = {
-  coffee: { name: "Кофе", price: 8, warmth: 30, speed: 60, color: "#6b3e1f", desc: "Бодрит: +скорость на 60 сек, +30 тепла" },
-  cocoa: { name: "Какао с зефиром", price: 10, warmth: 50, color: "#8a5532", desc: "+50 тепла" },
-  tea: { name: "Чай с облепихой", price: 6, warmth: 28, color: "#e39a2a", desc: "+28 тепла" },
-  mors: { name: "Ягодный морс", price: 9, warmth: 40, color: "#b8233f", desc: "Горячий морс, +40 тепла" },
-  cookie: { name: "Имбирный пряник", price: 5, warmth: 10, color: "#b9783d", desc: "+10 тепла, хрустит" },
-  bun: { name: "Булочка с корицей", price: 7, warmth: 15, color: "#d9a35b", desc: "+15 тепла" },
-  fish: { name: "Рыба", price: 0, sell: 6, color: "#7fa7c9", desc: "Можно продать в кафе" },
-  goldfish: { name: "Золотая рыбка", price: 0, sell: 30, color: "#f0c544", desc: "Редкий улов! Продай в кафе" },
+  coffee: { name: "Кава", price: 8, food: true, speed: 60, color: "#6b3e1f", desc: "Бадьорить: швидший крок на 60 с" },
+  cocoa: { name: "Какао з зефіром", price: 10, food: true, speed: 25, color: "#8a5532", desc: "Солодке й гаряче, швидший крок на 25 с" },
+  tea: { name: "Чай з обліпихою", price: 6, food: true, speed: 15, color: "#e39a2a", desc: "Ароматний, швидший крок на 15 с" },
+  mors: { name: "Ягідний морс", price: 9, food: true, speed: 20, color: "#b8233f", desc: "Гарячий морс, швидший крок на 20 с" },
+  croissant: { name: "Круасан", price: 9, food: true, speed: 20, color: "#e0a050", desc: "Хрусткий, з маслом. Швидший крок на 20 с" },
+  donut: { name: "Пончик", price: 8, food: true, speed: 15, color: "#f28ab8", desc: "З рожевою глазур'ю та посипкою" },
+  pancakes: { name: "Млинці з медом", price: 11, food: true, speed: 30, color: "#e8b468", desc: "Стос млинців, мед і масло. Швидший крок на 30 с" },
+  cookie: { name: "Імбирний пряник", price: 5, food: true, speed: 10, color: "#b9783d", desc: "Хрустить і пахне святом" },
+  bun: { name: "Булочка з корицею", price: 7, food: true, speed: 12, color: "#d9a35b", desc: "Тепла, щойно з печі" },
+  flashlight: { name: "Ліхтарик", price: 25, gear: "hold", color: "#c8ccd8", desc: "Світить уночі — світло бачать усі гравці" },
+  sparkler: { name: "Бенгальський вогник", price: 4, gear: "spark", color: "#ffd25a", desc: "Іскрить 30 секунд. Витратний" },
+  guitar: { name: "Гітара", price: 70, gear: "hold", color: "#c4622a", desc: "Грайте серенади: над вами летять ноти" },
+  balloon: { name: "Повітряна кулька", price: 12, gear: "hold", color: "#e0453a", desc: "Яскрава кулька на мотузочці" },
+  camera: { name: "Фотоапарат", price: 45, gear: "photo", color: "#3a3d48", desc: "Зберігає знімок екрана на пристрій" },
+  skates: { name: "Ковзани", price: 40, gear: "passive", color: "#dfe8f4", desc: "Діють самі: на льоду ви швидші на 35%" },
+  fish: { name: "Риба", price: 0, sell: 6, color: "#7fa7c9", desc: "Можна продати в кафе" },
+  goldfish: { name: "Золота рибка", price: 0, sell: 30, color: "#f0c544", desc: "Рідкісний улов! Продайте в кафе" },
 };
 export const DRINKS = ["coffee", "cocoa", "tea", "mors"];
+export const FOODS = ["croissant", "donut", "pancakes", "cookie", "bun"];
+export const GEAR = ["flashlight", "sparkler", "guitar", "balloon", "camera", "skates"];
 
 export function itemIcon(id, scale = 3) {
   const [c, ctx] = makeCanvas(12 * scale, 12 * scale);
@@ -339,6 +350,37 @@ export function itemIcon(id, scale = 3) {
   } else if (id === "fish" || id === "goldfish") {
     p(1, 4, 7, 4, it.color); p(2, 3, 5, 6, it.color); p(8, 3, 3, 2, it.color); p(8, 7, 3, 2, it.color); p(8, 5, 1, 2, it.color);
     p(3, 5, 1, 1, "#222"); p(2, 7, 5, 1, shade(it.color, -0.25));
+  } else if (id === "croissant") {
+    const a = "#e0a050", d = "#b8742c", l = "#f6c878";
+    p(3, 3, 6, 1, a); p(2, 4, 8, 1, a); p(1, 5, 10, 2, a); p(0, 7, 4, 1, a); p(8, 7, 4, 1, a); p(0, 8, 3, 1, a); p(9, 8, 3, 1, a); p(0, 9, 2, 1, d); p(10, 9, 2, 1, d);
+    p(3, 4, 1, 3, d); p(6, 3, 1, 4, d); p(8, 4, 1, 3, d); p(4, 3, 2, 1, l); p(2, 5, 1, 1, l); p(9, 5, 1, 1, l); p(1, 7, 2, 1, d); p(9, 7, 2, 1, d);
+  } else if (id === "donut") {
+    p(2, 1, 8, 10, "#c98a4e"); p(1, 2, 10, 8, "#c98a4e"); p(0, 3, 12, 6, "#c98a4e");
+    p(2, 2, 8, 7, "#f28ab8"); p(1, 3, 10, 5, "#f28ab8"); p(3, 1, 6, 1, "#f28ab8"); p(3, 2, 3, 1, "#ffc2dc");
+    ctx.clearRect(5, 4, 2, 3); ctx.clearRect(4, 5, 4, 1);
+    p(2, 4, 1, 1, "#ffffff"); p(8, 3, 1, 1, "#7ad0ff"); p(9, 6, 1, 1, "#ffe07a"); p(3, 7, 1, 1, "#7affb0"); p(6, 8, 1, 1, "#ffffff"); p(7, 2, 1, 1, "#ffe07a");
+    p(1, 9, 10, 1, "#a8703a"); p(3, 10, 6, 1, "#a8703a");
+  } else if (id === "pancakes") {
+    const a = "#e8b468", d = "#c48a3e";
+    p(0, 10, 12, 1, "#dfe8f4"); p(1, 11, 10, 1, "#b8c8dc");
+    for (let i = 0; i < 3; i++) { p(1, 8 - i * 2, 10, 2, a); p(1, 9 - i * 2, 10, 1, d); }
+    p(2, 2, 8, 2, "#f0b42c"); p(1, 3, 2, 1, "#f0b42c"); p(9, 3, 2, 1, "#f0b42c"); p(1, 4, 1, 2, "#f0b42c"); p(10, 4, 1, 3, "#f0b42c");
+    p(5, 1, 3, 2, "#fff2b0"); p(5, 1, 1, 1, "#ffffff");
+  } else if (id === "flashlight") {
+    p(1, 5, 7, 3, "#8a8f99"); p(1, 5, 7, 1, "#c8ccd8"); p(8, 4, 3, 5, "#5a5f6a"); p(9, 5, 2, 3, "#fff2a8"); p(3, 6, 2, 1, "#e0453a");
+    p(11, 3, 1, 1, "#fff6c8"); p(11, 6, 1, 1, "#fff6c8"); p(11, 9, 1, 1, "#fff6c8");
+  } else if (id === "sparkler") {
+    p(2, 10, 1, 2, "#8a8f99"); p(3, 8, 1, 2, "#8a8f99"); p(4, 6, 1, 2, "#5a5f6a"); p(5, 4, 1, 2, "#5a5f6a");
+    p(6, 2, 2, 2, "#fff2a8"); p(8, 0, 1, 1, "#ffd25a"); p(9, 3, 1, 1, "#ffd25a"); p(5, 0, 1, 1, "#ffffff"); p(10, 1, 1, 1, "#ff9a3c"); p(7, 5, 1, 1, "#ff9a3c");
+  } else if (id === "guitar") {
+    p(7, 0, 2, 1, "#3a2410"); p(7, 1, 1, 5, "#6a3a1c"); p(3, 5, 6, 3, "#c4622a"); p(2, 8, 8, 3, "#c4622a"); p(3, 11, 6, 1, "#9a4a1c");
+    p(5, 8, 2, 2, "#3a2410"); p(4, 6, 1, 1, "#e08a4a"); p(7, 6, 1, 4, "#e8d8b0");
+  } else if (id === "balloon") {
+    p(3, 0, 6, 7, "#e0453a"); p(2, 1, 8, 5, "#e0453a"); p(4, 1, 2, 2, "#ff9a8a"); p(5, 7, 2, 1, "#b8302f"); p(6, 8, 1, 4, "#dfe8f4");
+  } else if (id === "camera") {
+    p(1, 3, 10, 7, "#3a3d48"); p(2, 2, 3, 1, "#3a3d48"); p(1, 3, 10, 1, "#5a5f6a"); p(4, 4, 4, 4, "#8a8f99"); p(5, 5, 2, 2, "#2c4a9a"); p(5, 5, 1, 1, "#9fdcff"); p(9, 4, 1, 1, "#ffd25a");
+  } else if (id === "skates") {
+    p(2, 1, 4, 6, "#f2f2f2"); p(2, 6, 8, 3, "#f2f2f2"); p(3, 2, 2, 1, "#d63c3c"); p(3, 4, 2, 1, "#d63c3c"); p(1, 10, 10, 1, "#a9b6cc"); p(3, 9, 1, 1, "#8a8f99"); p(8, 9, 1, 1, "#8a8f99"); p(10, 9, 1, 1, "#a9b6cc");
   } else if (id === "parcel") {
     p(1, 3, 10, 8, "#c9a27a"); p(5, 3, 2, 8, "#d63c3c"); p(1, 6, 10, 2, "#d63c3c"); p(4, 1, 2, 2, "#d63c3c"); p(6, 1, 2, 2, "#d63c3c");
   } else {
@@ -372,6 +414,20 @@ export function drawHeld(ctx, id, x, y, t) {
     ctx.globalAlpha = 0.6; p(1 + s, -3, 1, 2, "#ffffff"); ctx.globalAlpha = 1;
   } else if (id === "parcel") {
     p(-1, -1, 6, 5, "#c9a27a"); p(1, -1, 1, 5, "#d63c3c"); p(-1, 1, 6, 1, "#d63c3c");
+  } else if (id === "flashlight") {
+    p(0, 1, 4, 2, "#8a8f99"); p(4, 0, 2, 4, "#5a5f6a"); p(5, 1, 1, 2, "#fff2a8");
+  } else if (id === "sparkler") {
+    p(1, -2, 1, 5, "#8a8f99");
+    const s = Math.floor(t * 12);
+    p(0, -4, 3, 2, "#fff2a8"); p((s % 3) - 1, -5 - (s % 2), 1, 1, "#ffffff"); p(2 + (s % 2), -5, 1, 1, "#ffd25a"); p(-1, -3 + (s % 2), 1, 1, "#ff9a3c");
+  } else if (id === "guitar") {
+    p(-2, -1, 1, 4, "#6a3a1c"); p(-1, 2, 4, 3, "#c4622a"); p(0, 3, 1, 1, "#3a2410"); p(-1, 5, 4, 1, "#9a4a1c");
+  } else if (id === "balloon") {
+    p(1, -16, 1, 16, "rgba(230,240,255,0.8)");
+    const bob = Math.round(Math.sin(t * 2) * 1);
+    p(-2 + bob, -24, 6, 7, it.color); p(-3 + bob, -23, 8, 5, it.color); p(-1 + bob, -23, 2, 2, "#ff9a8a"); p(0 + bob, -17, 2, 1, "#b8302f");
+  } else if (id === "camera") {
+    p(0, 0, 5, 3, "#3a3d48"); p(2, 1, 1, 1, "#9fdcff");
   } else {
     p(0, 0, 4, 4, it.color);
   }

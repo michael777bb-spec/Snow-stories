@@ -1,5 +1,6 @@
 // Игровой движок: цикл, движение, отрисовка, свет, мультиплеер, работы
-import { TILE, clamp, lerp, smooth, makeCanvas, gameHour, nightness, duskness, dist, setServerTime, mix } from "./util.js";
+import { TILE, clamp, lerp, smooth, makeCanvas, gameHour, nightness, duskness, dist, setServerTime, mix, g as gw, PAL } from "./util.js";
+import { iconCanvas, drawPaperMap } from "./icons.js";
 import { getCharSprite, CAX, CAY, drawHeld, ITEMS } from "./sprites.js";
 import { T, OBJ, FURN, isSolid, tileAt, makeObject } from "./world.js";
 import { buildMap, buildInterior, MAP_INFO } from "./maps.js";
@@ -9,7 +10,16 @@ import { saveProfile, addCoins, invAdd, furnAdd } from "./profile.js";
 
 const WALK = 56, RUN = 86;
 const RIDE_TIME = 12;
-const EMOTES = { heart: "♥", laugh: "XD", wave: "Привет!", star: "★", what: "?", wow: "!", zzz: "zZz", cold: "Брр!" };
+// профессии над головой: [он, она, цвет, иконка]
+export const ROLES = {
+  barista: ["Бариста", "Бариста", "#8a5530", "coin"],
+  fisher: ["Рибалка", "Рибачка", "#2f6fa8", "snowball"],
+  post: ["Листоноша", "Листоноша", "#2f8f87", "map"],
+  skater: ["Фігурист", "Фігуристка", "#7b4fcf", "run"],
+  janitor: ["Двірник", "Двірничка", "#c8642a", "house"],
+  herder: ["Оленяр", "Оленярка", "#3f8a4a", "star"],
+};
+const EMOTES = { music: "♪ ♪ ♪", heart: "♥", laugh: "XD", wave: "Привіт!", star: "★", what: "?", wow: "!", zzz: "zZz", cold: "Брр!" };
 
 export class Game {
   constructor({ canvas, ui, profile, mapId, net, outdoor }) {
@@ -55,7 +65,11 @@ export class Game {
     for (let i = 0; i < 160; i++) this.flakes.push({ x: Math.random() * 2000, y: Math.random() * 2000, z: 0.3 + Math.random() * 0.9, ph: Math.random() * 6.28 });
     this.initNpcs("out", this.outdoor);
     if (this.outdoor.jobs?.shovel) for (let i = 0; i < 8; i++) this.spawnPile();
-    this.minimap = this.makeMinimap(this.outdoor);
+    this.paperMap = outdoor?._paper || drawPaperMap(this.outdoor);
+    this.outdoor._paper = this.paperMap;
+    this.touchRun = false;
+    this.lastShovel = -99;
+    this.vignette = null;
 
     [this.view, this.vctx] = makeCanvas(320, 180);
     [this.light, this.lctx] = makeCanvas(320, 180);
@@ -169,7 +183,7 @@ export class Game {
     if (this.held("a", "arrowleft", "ф")) x -= 1;
     if (this.held("d", "arrowright", "в")) x += 1;
     if (this.held("w", "arrowup", "ц")) y -= 1;
-    if (this.held("s", "arrowdown", "ы")) y += 1;
+    if (this.held("s", "arrowdown", "ы", "і")) y += 1;
     x += this.touchVec.x; y += this.touchVec.y;
     const l = Math.hypot(x, y);
     if (l > 1) { x /= l; y /= l; }
@@ -195,7 +209,7 @@ export class Game {
     const iv = this.inputVec();
     const has = Math.abs(iv.x) + Math.abs(iv.y) > 0.05;
     if (this.jobs.fishing) {
-      if (has) { this.jobs.fishing = null; this.ui.toast("Удочка смотана"); }
+      if (has) { this.jobs.fishing = null; this.ui.toast("Вудку змотано"); }
       else return;
     }
     if (p.sit) {
@@ -203,14 +217,14 @@ export class Game {
       else return;
     }
     const onIce = tileAt(this.map, p.x, p.y) === T.ICE;
-    const cold = p.warmth < 1 ? 0.65 : p.warmth < 25 ? 0.82 : 1;
+    const cold = 1;
     const boost = this.time < p.speedUntil ? 1.3 : 1;
-    const running = this.held("shift");
+    const running = this.held("shift") || this.touchRun;
     if (onIce) {
       p.vx += iv.x * 260 * dt; p.vy += iv.y * 260 * dt;
       const f = Math.pow(0.4, dt);
       p.vx *= f; p.vy *= f;
-      const sp = Math.hypot(p.vx, p.vy), max = 135 * boost;
+      const sp = Math.hypot(p.vx, p.vy), max = 135 * boost * ((this.profile.inv.skates || 0) > 0 ? 1.35 : 1);
       if (sp > max) { p.vx *= max / sp; p.vy *= max / sp; }
     } else {
       const sp = (running ? RUN : WALK) * cold * boost;
@@ -240,7 +254,7 @@ export class Game {
     // взаимодействие
     this.current = this.findInteraction();
     if (this.build) this.ui.setPrompt("");
-    else if (this.jobs.shovel) this.ui.setPrompt("Убираем снег...", this.jobs.shovel.t / 1.2);
+    else if (this.jobs.shovel) this.ui.setPrompt("Прибираємо сніг...", this.jobs.shovel.t / 1.2);
     else this.ui.setPrompt(this.current ? "[E] " + this.promptFor(this.current) : "");
   }
 
@@ -287,23 +301,23 @@ export class Game {
     switch (it.kind) {
       case "house": {
         const h = this.houses.get(it.house);
-        if (this.jobs.parcel && this.jobs.parcel.house === it.house) return `Доставить посылку (дом №${it.num})`;
-        if (!h) return this.myHouse ? `Переехать в дом №${it.num} (свободен)` : `Заселиться в дом №${it.num} (свободен)`;
-        if (this.isMine(h)) return `Войти домой (№${it.num})`;
-        return `В гости к ${h.name} (дом №${it.num})`;
+        if (this.jobs.parcel && this.jobs.parcel.house === it.house) return `Доставити посилку (будинок №${it.num})`;
+        if (!h) return this.myHouse ? `Переїхати в будинок №${it.num} (вільний)` : `Заселитися в будинок №${it.num} (вільний)`;
+        if (this.isMine(h)) return `Увійти додому (№${it.num})`;
+        return `Зайти в гості — будинок №${it.num}, ${gw("господар", "господиня", this.ownerLook(h))}: ${h.name}`;
       }
-      case "door": return `Войти: ${it.name}`;
-      case "exit": return "Выйти на улицу";
+      case "door": return `Увійти: ${it.name}`;
+      case "exit": return "Вийти надвір";
       case "station": return it.label;
-      case "telescope": return "Смотреть на горы";
+      case "telescope": return "Дивитися на гори";
       case "shop": return it.label;
-      case "barista": return "Встать за кофемашину (работа)";
-      case "fish": return this.jobs.fishing ? "Подсечь!" : "Порыбачить";
-      case "post": return this.jobs.parcel ? "Посылка уже у вас" : "Взять посылку для доставки";
-      case "reindeer": return this.time < this.jobs.feedAt ? "Олени сыты (подождите)" : "Покормить оленей (+3)";
-      case "sit": return "Сесть";
-      case "sleep": return "Поспать (полностью согреться)";
-      case "pile": return "Убрать снег (держать E, +3)";
+      case "barista": return "Стати до кавомашини (робота)";
+      case "fish": return this.jobs.fishing ? "Підсікти!" : "Порибалити";
+      case "post": return this.jobs.parcel ? "Посилка вже у вас" : "Взяти посилку для доставки";
+      case "reindeer": return this.time < this.jobs.feedAt ? "Олені ситі (зачекайте)" : "Погодувати оленів (+3)";
+      case "sit": return "Сісти";
+      case "sleep": return "Поспати";
+      case "pile": return "Прибрати сніг (тримати E, +3)";
     }
     return it.label || "";
   }
@@ -346,7 +360,7 @@ export class Game {
   sleep() {
     this.cutscene = {
       type: "fade", t: 0, dur: 2.4, text: "Z z z . . .",
-      mid: () => { this.player.warmth = 100; this.ui.toast("Вы отлично выспались и согрелись!"); },
+      mid: () => { this.ui.toast("Ви чудово виспалися!"); },
     };
   }
 
@@ -397,14 +411,14 @@ export class Game {
     const h = this.houses.get(id);
     if (!h) {
       if (this.myHouse && this.myHouse !== id) {
-        const ok = await this.ui.confirm(`Переехать в дом №${it.num}? Ваша обстановка переедет вместе с вами, а старый дом станет свободным.`);
+        const ok = await this.ui.confirm(`Переїхати в будинок №${it.num}? Ваша обстановка переїде разом із вами, а старий будинок стане вільним.`);
         if (!ok) return;
       }
       if (!this.net?.online) {
         if (this.myHouse) this.houses.delete(this.myHouse);
         this.houses.set(id, { owner: "me", name: this.profile.name, layout: this.profile.layout });
         this.myHouse = id;
-        this.ui.toast(`Теперь дом №${it.num} — ваш! Нажмите B внутри, чтобы обустроить.`);
+        this.ui.toast(`Тепер будинок №${it.num} — ваш! Натисніть «Облаштувати» (B) усередині.`);
         this.enterScene("house:" + id, { tx: it.tx, ty: it.ty });
       } else {
         this.pendingHouse = { id, it, at: this.time };
@@ -413,8 +427,10 @@ export class Game {
       return;
     }
     if (this.isMine(h)) this.enterScene("house:" + id, { tx: it.tx, ty: it.ty });
-    else { this.enterScene("house:" + id, { tx: it.tx, ty: it.ty }); this.ui.toast(`Вы в гостях у ${h.name}`); }
+    else { this.enterScene("house:" + id, { tx: it.tx, ty: it.ty }); this.ui.toast(`Ви в гостях! ${gw("Господар", "Господиня", this.ownerLook(h))}: ${h.name}`); }
   }
+
+  ownerLook(h) { return h && (h.owner === "me" || h.owner === this.net?.id ? this.profile.look : this.remotes.get(h.owner)?.look); }
 
   currentHouseId() {
     const [kind, key] = this.sceneId.split(":");
@@ -446,7 +462,7 @@ export class Game {
   }
 
   toggleBuild(on = !this.build) {
-    if (on && !this.canBuild()) { this.ui.toast("Обустраивать можно только свой дом"); return; }
+    if (on && !this.canBuild()) { this.ui.toast("Облаштовувати можна лише свій будинок"); return; }
     this.build = on ? { sel: null, v: 0 } : null;
     this.ui.showBuild(!!this.build, this);
   }
@@ -505,9 +521,9 @@ export class Game {
     if (!b.sel) return;
     const f = FURN[b.sel];
     const x = f.wall ? tx : tx, y = f.wall ? 1 : ty;
-    if ((this.profile.furn[b.sel] || 0) <= 0) { this.ui.toast("Нет в инвентаре — купите в каталоге"); return; }
-    if (!this.placementOk(b.sel, x, y)) { this.ui.toast("Сюда не поставить"); return; }
-    if (this.profile.layout.length >= 60) { this.ui.toast("Слишком много мебели"); return; }
+    if ((this.profile.furn[b.sel] || 0) <= 0) { this.ui.toast("Немає в рюкзаку — купіть у каталозі"); return; }
+    if (!this.placementOk(b.sel, x, y)) { this.ui.toast("Сюди не поставити"); return; }
+    if (this.profile.layout.length >= 60) { this.ui.toast("Забагато меблів"); return; }
     this.profile.layout.push({ t: b.sel, x, y, v: b.v % (f.v || 1) });
     furnAdd(this.profile, b.sel, -1);
     if ((this.profile.furn[b.sel] || 0) <= 0) b.sel = null;
@@ -550,7 +566,7 @@ export class Game {
     if (c.type === "view") {
       const iv = this.inputVec();
       c.scroll += iv.x * 120 * dt + 6 * dt;
-      this.ui.setPrompt("← → — осмотреться, Esc — назад");
+      this.ui.setPrompt("← → — роззирнутися, Esc — назад");
       if (c.t >= (c.dur ?? 1e9)) this.cutscene = null;
       return;
     }
@@ -560,12 +576,12 @@ export class Game {
       return;
     }
     if (c.type === "ride") {
-      this.ui.setPrompt("Пробел — пропустить");
+      this.ui.setPrompt("Пробіл — пропустити");
       if (c.t >= c.dur) {
         const st = this.outdoor.stations[c.dir === "down" ? "bottom" : "top"];
         this.player.x = st.x; this.player.y = st.y; this.player.dir = 0;
         this.cutscene = null;
-        this.ui.toast(c.dir === "down" ? "Станция «Подножие»" : "Станция «Вершина»");
+        this.ui.toast(c.dir === "down" ? "Станція «Підніжжя»" : "Станція «Вершина»");
       }
     }
   }
@@ -580,37 +596,70 @@ export class Game {
     return false;
   }
 
-  updateWarmth(dt) {
+  // тепла в грі більше немає
+  updateWarmth() {}
+
+  // речі: ліхтарик, гітара, кулька, бенгальський вогник, фотоапарат
+  useGear(id) {
+    const it = ITEMS[id];
     const p = this.player;
-    const indoor = this.sceneId !== "out" || (this.cutscene && this.cutscene.type === "ride");
-    const n = nightness();
-    let d;
-    if (indoor || this.nearFire()) d = 3;
-    else d = -(0.09 + 0.16 * n);
-    if (p.held && ITEMS[p.held]?.warmth) d += 0.6;
-    p.warmth = clamp(p.warmth + d * dt, 0, 100);
-    if (p.warmth < 25 && this.time > this.coldWarned) {
-      this.coldWarned = this.time + 40;
-      this.ui.toast("Вы замёрзли! Зайдите погреться, к костру или выпейте горячего.");
+    if (!it?.gear || (this.profile.inv[id] || 0) <= 0) return;
+    if (it.gear === "hold") {
+      if (p.held === id) { p.held = ""; p.heldUntil = 0; this.ui.toast(`${it.name}: сховано в рюкзак`); return; }
+      if (this.jobs.parcel) { this.ui.toast("Руки зайняті посилкою"); return; }
+      p.held = id; p.heldUntil = 1e12;
+      if (id === "guitar") this.sendEmote("music");
+      this.ui.toast(`${it.name} у руках`);
+    } else if (it.gear === "spark") {
+      if (this.jobs.parcel) { this.ui.toast("Руки зайняті посилкою"); return; }
+      invAdd(this.profile, id, -1);
+      p.held = id; p.heldUntil = this.time + 30;
+      this.ui.toast("Бенгальський вогник запалено! 30 секунд свята");
+    } else if (it.gear === "photo") {
+      this.takePhoto();
     }
+  }
+
+  takePhoto() {
+    this.flashUntil = this.time + 0.35;
+    requestAnimationFrame(() => {
+      try {
+        const a = document.createElement("a");
+        a.download = `snow-stories-${Date.now()}.png`;
+        a.href = this.canvas.toDataURL("image/png");
+        a.click();
+        this.ui.toast("Клац! Фото збережено");
+      } catch { this.ui.toast("Не вдалося зберегти фото"); }
+    });
   }
 
   useItem(id) {
     const it = ITEMS[id];
-    if (!it || !it.warmth) return;
+    if (it?.gear) { this.useGear(id); return; }
+    if (!it || !it.food) return;
     if ((this.profile.inv[id] || 0) <= 0) return;
     invAdd(this.profile, id, -1);
     const p = this.player;
-    p.warmth = clamp(p.warmth + it.warmth, 0, 100);
     p.held = id; p.heldUntil = this.time + 45;
     if (it.speed) p.speedUntil = this.time + it.speed;
     this.profile.stats.cups = (this.profile.stats.cups || 0) + 1;
-    this.ui.toast(`${it.name}: +${it.warmth} тепла${it.speed ? ", бодрость!" : ""}`);
+    this.ui.toast(`${it.name}: смакота!${it.speed ? ` Бадьорість на ${it.speed} с` : ""}`);
   }
 
   // ---------- работы ----------
+  roleId() {
+    const j = this.jobs;
+    if (this.ui.baristaOn) return "barista";
+    if (j.fishing) return "fisher";
+    if (j.parcel) return "post";
+    if (j.rinkNext >= 0) return "skater";
+    if (j.shovel || this.time - this.lastShovel < 10) return "janitor";
+    if (j.feedAt && this.time < j.feedAt - 30) return "herder";
+    return "";
+  }
+
   earn(n, why) {
-    addCoins(this.profile, n);
+    addCoins(this.profile, n, why);
     this.ui.toast(`+${n} ❄ — ${why}`, "coin");
     const p = this.player;
     for (let i = 0; i < 8; i++) this.parts.push({ type: "spark", x: p.x, y: p.y - 20, vx: (Math.random() - 0.5) * 60, vy: -30 - Math.random() * 40, t: 0, life: 0.8 });
@@ -642,7 +691,8 @@ export class Game {
           j.piles = j.piles.filter((x) => x !== j.shovel.pile);
           j.shovel = null;
           this.profile.stats.shoveled++;
-          this.earn(3, "дорожка расчищена");
+          this.lastShovel = this.time;
+          this.earn(3, "доріжку розчищено");
           setTimeout(() => this.spawnPile(), 8000 + Math.random() * 8000);
         }
       }
@@ -661,7 +711,7 @@ export class Game {
               if (j.rinkCount > cps.length) {
                 j.rinkCount = 1;
                 this.profile.stats.laps++;
-                this.earn(m.jobs.rink.reward, "круг по катку!");
+                this.earn(m.jobs.rink.reward, "коло на ковзанці!");
               }
             }
           }
@@ -675,10 +725,10 @@ export class Game {
       if (!f.bite && f.t > f.biteAt) { f.bite = true; f.biteT = f.t; }
       if (f.bite && f.t > f.biteT + 1.0) {
         f.bite = false; f.biteAt = f.t + 2 + Math.random() * 4;
-        this.ui.toast("Клевало, но сорвалось... ждём дальше");
+        this.ui.toast("Клювало, але зірвалося... чекаємо далі");
       }
     }
-    if (this.pendingHouse && this.time - this.pendingHouse.at > 5) { this.pendingHouse = null; this.ui.toast("Сервер не ответил, попробуйте ещё раз"); }
+    if (this.pendingHouse && this.time - this.pendingHouse.at > 5) { this.pendingHouse = null; this.ui.toast("Сервер не відповів, спробуйте ще раз"); }
   }
 
   startFishing(it) {
@@ -686,44 +736,44 @@ export class Game {
     this.jobs.fishing = { it, t: 0, biteAt: 2 + Math.random() * 4, bite: false };
     p.dir = p.y < it.y ? 0 : 3;
     if (Math.abs(p.x - it.x) > Math.abs(p.y - it.y)) p.dir = p.x < it.x ? 2 : 1;
-    this.ui.toast("Ждите поклёвку и жмите E, когда появится «!»");
+    this.ui.toast("Чекайте на клювання й тисніть E, коли з'явиться «!»");
   }
 
   hookFish() {
     const f = this.jobs.fishing;
-    if (!f.bite) { f.biteAt = f.t + 2 + Math.random() * 4; this.ui.toast("Рано! Рыба испугалась"); return; }
+    if (!f.bite) { f.biteAt = f.t + 2 + Math.random() * 4; this.ui.toast("Зарано! Риба злякалася"); return; }
     const r = Math.random();
     this.jobs.fishing = null;
-    if (r < 0.1) { invAdd(this.profile, "goldfish"); this.ui.toast("Ого! Золотая рыбка! Продайте её в кафе", "coin"); }
-    else if (r < 0.92) { invAdd(this.profile, "fish"); this.ui.toast("Поймана рыба! Продайте её в кафе"); }
-    else { this.ui.toast("Это старый валенок... выкинули обратно"); }
+    if (r < 0.1) { invAdd(this.profile, "goldfish"); this.ui.toast("Ого! Золота рибка! Продайте її в кафе", "coin"); }
+    else if (r < 0.92) { invAdd(this.profile, "fish"); this.ui.toast("Спіймано рибу! Продайте її в кафе"); }
+    else { this.ui.toast("Це старий валянок... викинули назад"); }
     this.profile.stats.fish++;
   }
 
   takeParcel() {
-    if (this.jobs.parcel) { this.ui.toast(`Отнесите посылку в дом №${this.jobs.parcel.num}`); return; }
+    if (this.jobs.parcel) { this.ui.toast(`Віднесіть посилку в будинок №${this.jobs.parcel.num}`); return; }
     const hs = this.outdoor.houses;
     const h = hs[Math.floor(Math.random() * hs.length)];
     this.jobs.parcel = { house: h.id, num: h.num, door: h.door };
     this.player.held = "parcel"; this.player.heldUntil = 1e12;
-    this.ui.toast(`Посылка для дома №${h.num}. Следуйте за стрелкой!`);
+    this.ui.toast(`Посилка для будинку №${h.num}. Йдіть за стрілкою!`);
   }
 
   deliverParcel() {
     this.jobs.parcel = null;
     this.player.held = ""; this.player.heldUntil = 0;
     this.profile.stats.deliveries++;
-    this.earn(12, "посылка доставлена");
+    this.earn(12, "посилку доставлено");
   }
 
   feedReindeer() {
-    if (this.time < this.jobs.feedAt) { this.ui.toast("Олени уже сыты, загляните позже"); return; }
+    if (this.time < this.jobs.feedAt) { this.ui.toast("Олені вже ситі, зазирніть пізніше"); return; }
     this.jobs.feedAt = this.time + 45;
     for (const n of this.npcs.get("out") || []) if (n.kind === "reindeer") n.heart = this.time + 3;
-    this.earn(3, "олени накормлены");
+    this.earn(3, "оленів нагодовано");
   }
 
-  baristaReward(n) { if (n > 0) this.earn(n, "смена бариста"); }
+  baristaReward(n) { if (n > 0) this.earn(n, "зміна бариста"); }
 
   // ---------- снежки ----------
   throwSnowball(toMouse) {
@@ -774,10 +824,17 @@ export class Game {
         this.parts.push({ type: "ember", x: cx + (Math.random() - 0.5) * 6, y: cy, vx: (Math.random() - 0.5) * 10, vy: -20 - Math.random() * 20, t: 0, life: 0.9 });
       }
     }
+    const holders = [[this.player, this.player.held, this.sceneId], ...[...this.remotes.values()].map((r) => [r, r.h, r.sc])];
+    for (const [pl, h, sc] of holders) {
+      if (sc !== this.sceneId) continue;
+      const hx = pl.x + ((pl.dir ?? pl.d) === 1 ? -8 : (pl.dir ?? pl.d) === 2 ? 4 : -8);
+      if (h === "sparkler" && Math.random() < dt * 40) this.parts.push({ type: "fire", x: hx + 1, y: pl.y - 14, vx: (Math.random() - 0.5) * 60, vy: -Math.random() * 50, t: 0, life: 0.35 + Math.random() * 0.3 });
+      if (h === "guitar" && Math.random() < dt * 2.2) this.parts.push({ type: "note", x: pl.x + (Math.random() - 0.5) * 8, y: pl.y - 30, vx: (Math.random() - 0.5) * 10, vy: -14, t: 0, life: 1.8 });
+    }
     for (const q of this.parts) {
       q.t += dt;
       q.x += q.vx * dt; q.y += q.vy * dt;
-      if (q.type === "snow" || q.type === "spark") q.vy += 160 * dt;
+      if (q.type === "snow" || q.type === "spark" || q.type === "fire") q.vy += 160 * dt;
       if (q.type === "smoke") { q.vx += Math.sin(this.time + q.y * 0.05) * 2 * dt; q.s += dt * 1.5; }
     }
     this.parts = this.parts.filter((q) => q.t < q.life);
@@ -838,12 +895,12 @@ export class Game {
     switch (m.t) {
       case "join": {
         this.addRemote(m.p);
-        this.ui.addChat({ sys: true, text: `${m.p.name} приехал(а) в ${MAP_INFO[this.mapId].name}` });
+        this.ui.addChat({ sys: true, text: `${m.p.name} ${gw("приїхав", "приїхала", m.p.look)} до ${MAP_INFO[this.mapId].name}` });
         break;
       }
       case "leave": {
         const r = this.remotes.get(m.id);
-        if (r) this.ui.addChat({ sys: true, text: `${r.name} уехал(а)` });
+        if (r) this.ui.addChat({ sys: true, text: `${r.name} ${gw("поїхав", "поїхала", r.look)}` });
         this.remotes.delete(m.id);
         break;
       }
@@ -851,7 +908,7 @@ export class Game {
         let r = this.remotes.get(m.id);
         if (!r) return;
         if (r.sc !== m.sc) { r.x = m.x; r.y = m.y; }
-        r.tx = m.x; r.ty = m.y; r.d = m.d; r.m = m.m; r.sc = m.sc; r.a = m.a; r.h = m.h;
+        r.tx = m.x; r.ty = m.y; r.d = m.d; r.m = m.m; r.sc = m.sc; r.a = m.a; r.h = m.h; r.r = m.r;
         break;
       }
       case "look": {
@@ -879,7 +936,7 @@ export class Game {
         if (m.owner == null) {
           this.houses.delete(m.house);
           if (this.myHouse === m.house) this.myHouse = null;
-          if (prev && this.currentHouseId() === m.house && !this.isMine(prev)) this.ui.toast("Хозяин уехал — дом снова свободен");
+          if (prev && this.currentHouseId() === m.house && !this.isMine(prev)) this.ui.toast(`${gw("Господар поїхав", "Господиня поїхала", this.ownerLook(prev))} — будинок знову вільний`);
         } else {
           this.houses.set(m.house, { owner: m.owner, name: m.name, layout: m.layout || [] });
           if (m.owner === this.net?.id) {
@@ -888,7 +945,7 @@ export class Game {
             if (this.pendingHouse && this.pendingHouse.id === m.house) {
               const it = this.pendingHouse.it;
               this.pendingHouse = null;
-              this.ui.toast(`Теперь дом №${it.num} — ваш! Нажмите B внутри, чтобы обустроить.`);
+              this.ui.toast(`Тепер будинок №${it.num} — ваш! Натисніть «Облаштувати» (B) усередині.`);
               this.enterScene("house:" + m.house, { tx: it.tx, ty: it.ty });
             }
           }
@@ -897,7 +954,7 @@ export class Game {
         break;
       }
       case "err": {
-        if (m.code === "taken") { this.pendingHouse = null; this.ui.toast("Этот дом только что заняли!"); }
+        if (m.code === "taken") { this.pendingHouse = null; this.ui.toast("Цей будинок щойно зайняли!"); }
         break;
       }
     }
@@ -907,7 +964,7 @@ export class Game {
     if (!this.net?.online) return;
     const p = this.player;
     const sc = this.cutscene?.type === "ride" ? "ride" : this.sceneId;
-    const st = { x: Math.round(p.x), y: Math.round(p.y), d: p.dir, m: p.moving ? 1 : 0, sc, a: p.sit ? "sit" : this.jobs.fishing ? "fish" : "", h: p.held || "" };
+    const st = { x: Math.round(p.x), y: Math.round(p.y), d: p.dir, m: p.moving ? 1 : 0, sc, a: p.sit ? "sit" : this.jobs.fishing ? "fish" : "", h: p.held || "", r: this.roleId() };
     const key = JSON.stringify(st);
     const now = this.time;
     if ((key !== this.lastSentKey && now - this.lastSend > 0.09) || now - this.lastSend > 2) {
@@ -923,7 +980,7 @@ export class Game {
     let me = false;
     if (text.startsWith("/me ")) { me = true; text = text.slice(4); }
     else if (text.startsWith("/")) {
-      this.ui.addChat({ sys: true, text: "Команды: /me действие — RP-действие от лица персонажа" });
+      this.ui.addChat({ sys: true, text: "Команди: /me дія — RP-дія від імені персонажа" });
       return;
     }
     this.player.bubble = { text, me, until: this.time + 6 };
@@ -953,26 +1010,6 @@ export class Game {
         }
       }
     }
-  }
-
-  // ---------- мини-карта ----------
-  makeMinimap(map) {
-    const s = 2;
-    const [c, ctx] = makeCanvas(map.w * s, map.h * s);
-    const col = { [T.SNOW]: "#e8eef6", [T.PATH]: "#aab6c6", [T.PLAZA]: "#9aa4b4", [T.ICE]: "#8cc8ec", [T.ROCK]: "#5e6778", [T.WOOD]: "#a87446", [T.SKY]: "#1b2a50", [T.STAIRS]: "#9aa3b0" };
-    for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
-      ctx.fillStyle = col[map.tiles[y * map.w + x]] || "#e8eef6";
-      ctx.fillRect(x * s, y * s, s, s);
-    }
-    for (const o of map.objects) {
-      if (o.type === "pine" || o.type === "bush") ctx.fillStyle = "#2f6a50";
-      else if (o.type === "building") ctx.fillStyle = o.kind === "house" || o.kind === "cabin" ? "#b5483f" : "#f0c544";
-      else if (o.type === "station") ctx.fillStyle = "#3d7fd9";
-      else continue;
-      ctx.fillRect(o.x * s, o.y * s, o.fw * s, o.fh * s);
-    }
-    if (map.track) { ctx.fillStyle = "#3d7fd9"; ctx.fillRect(map.track.x / TILE * s - 1, map.track.y0 / TILE * s, 2, (map.track.y1 - map.track.y0) / TILE * s); }
-    return c;
   }
 
   // ======================= ОТРИСОВКА =======================
@@ -1118,6 +1155,12 @@ export class Game {
       if (q.type === "smoke") { v.fillStyle = `rgba(230,235,245,${a * 0.5})`; const s = Math.round(q.s); v.fillRect(X(q.x) - (s >> 1), Y(q.y) - (s >> 1), s, s); }
       else if (q.type === "ember") { v.fillStyle = `rgba(255,${150 + Math.floor(a * 100)},60,${a})`; v.fillRect(X(q.x), Y(q.y), 1, 1); }
       else if (q.type === "spark") { v.fillStyle = `rgba(190,233,255,${a})`; v.fillRect(X(q.x), Y(q.y), 2, 2); }
+      else if (q.type === "fire") { v.fillStyle = a > 0.5 ? `rgba(255,250,210,${a})` : `rgba(255,${150 + Math.floor(a * 160)},60,${a})`; v.fillRect(X(q.x), Y(q.y), 1, 1); }
+      else if (q.type === "note") {
+        const nx = X(q.x + Math.sin(q.t * 4) * 3), ny = Y(q.y);
+        v.fillStyle = `rgba(40,30,60,${a})`; v.fillRect(nx + 2, ny - 5, 1, 5); v.fillRect(nx + 2, ny - 5, 3, 1); v.fillRect(nx, ny - 1, 3, 2);
+        v.fillStyle = `rgba(255,220,120,${a})`; v.fillRect(nx + 1, ny - 1, 1, 1);
+      }
       else { v.fillStyle = `rgba(255,255,255,${a})`; v.fillRect(X(q.x), Y(q.y), 2, 2); }
     }
 
@@ -1143,6 +1186,8 @@ export class Game {
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.view, 0, 0, vw * this.zoom, vh * this.zoom);
+    this.drawVignette(ctx, night);
+    if (this.flashUntil && this.time < this.flashUntil) { ctx.fillStyle = `rgba(255,255,255,${(this.flashUntil - this.time) / 0.35})`; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); }
     this.drawOverlay(ctx, night);
     if (this.cutscene?.type === "fade") {
       const c = this.cutscene, a = Math.sin(clamp(c.t / c.dur, 0, 1) * Math.PI);
@@ -1196,7 +1241,7 @@ export class Game {
     if (sit) frame = 0;
     const spr = getCharSprite(pl.look || this.profile.look, dir, frame, sit, skate);
     let sx = X(pl.x) - CAX, sy = Y(pl.y) - CAY;
-    if (self && pl.warmth < 25 && !moving && !sit) sx += Math.sin(this.time * 40) > 0 ? 1 : 0;
+
     v.drawImage(spr, sx, sy);
     if (pl.splat && this.time < pl.splat) {
       v.fillStyle = "#ffffff"; v.fillRect(sx + 7, sy + 7, 4, 2); v.fillRect(sx + 12, sy + 9, 3, 2); v.fillRect(sx + 9, sy + 5, 2, 1);
@@ -1205,7 +1250,7 @@ export class Game {
     if (held) {
       const hx = dir === 2 ? sx + 13 : dir === 1 ? sx + 4 : dir === 3 ? sx + 16 : sx + 2;
       const hy = sy + 18 + (sit ? 3 : 0);
-      if (dir !== 3) drawHeld(v, held, hx, hy, this.time);
+      if (dir !== 3 || held === "balloon") drawHeld(v, held, hx, hy, this.time);
     }
   }
 
@@ -1312,6 +1357,15 @@ export class Game {
       const cw = map.w * TILE;
       for (const fx of [0.3, 0.7]) lights.push({ x: cw * fx, y: 4.5 * TILE, r: 90, c: "255,226,170" });
     }
+    const heldLight = (pl, h, dir) => {
+      if (h === "flashlight") {
+        const d = [[0, 1], [-1, 0], [1, 0], [0, -1]][dir ?? 0] || [0, 1];
+        lights.push({ x: pl.x + d[0] * 26, y: pl.y - 6 + d[1] * 22, r: 62, c: "255,250,225" });
+        lights.push({ x: pl.x + d[0] * 8, y: pl.y - 12 + d[1] * 6, r: 22, c: "255,250,225" });
+      } else if (h === "sparkler") lights.push({ x: pl.x, y: pl.y - 16, r: 40, c: "255,200,120", flicker: true });
+    };
+    if (!(this.cutscene && this.cutscene.type === "ride")) heldLight(this.player, this.player.held, this.player.dir);
+    for (const r of this.remotes.values()) if (r.sc === this.sceneId) heldLight(r, r.h, r.d);
     const k = interior ? 0.55 + night * 0.45 : night;
     if (amb !== "#ffffff") {
       const L = this.lctx;
@@ -1382,6 +1436,72 @@ export class Game {
     ctx.fillText(s, x, y);
   }
 
+  // пиксельная «пилюля» со скруглёнными ступеньками
+  pill(ctx, x, y, w, h, u, fill, edge, hi) {
+    ctx.fillStyle = edge;
+    ctx.fillRect(x + u, y - u, w - 2 * u, h + 2 * u);
+    ctx.fillRect(x, y, w, h);
+    ctx.fillRect(x - u, y + u, w + 2 * u, h - 2 * u);
+    ctx.fillStyle = fill;
+    ctx.fillRect(x + u, y, w - 2 * u, h);
+    ctx.fillRect(x, y + u, w, h - 2 * u);
+    if (hi) { ctx.fillStyle = hi; ctx.fillRect(x + u, y, w - 2 * u, u); }
+  }
+
+  fontUnit() {
+    return Math.max(1, Math.round(this.dpr), Math.floor(this.zoom / 1.5));
+  }
+
+  // табличка с именем; возвращает верхнюю границу (для пузырей)
+  nameplate(ctx, x, yBottom, name, o = {}) {
+    const k = this.fontUnit(), fs = 8 * k, u = k;
+    ctx.font = `${fs}px Arcade, monospace`;
+    const tw = Math.ceil(ctx.measureText(name).width);
+    const gi = o.look ? iconCanvas(o.look.g === "f" ? "female" : "male") : null;
+    const iw = gi ? 6 * u : 0;
+    const w = tw + 8 * u + (gi ? iw + 3 * u : 0), h = fs + 6 * u;
+    const bx = Math.round(x - w / 2), by = Math.round(yBottom - h);
+    const accent = o.self ? "#f0c544" : o.npc ? "#e8a24a" : "#9fd8ff";
+    ctx.save();
+    ctx.globalAlpha = o.alpha ?? 1;
+    this.pill(ctx, bx, by, w, h, u, "rgba(10,14,34,0.86)", "rgba(4,5,14,0.9)", accent);
+    // хвостик
+    ctx.fillStyle = "rgba(10,14,34,0.86)";
+    ctx.fillRect(Math.round(x - u), by + h, 2 * u, u);
+    let tx = bx + 4 * u;
+    if (gi) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(gi, tx, by + Math.round((h - iw) / 2), iw, iw);
+      tx += iw + 3 * u;
+    }
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "rgba(0,0,0,0.5)";
+    ctx.fillText(name, tx + u, by + 3 * u + u);
+    ctx.fillStyle = o.self ? "#ffe9a0" : o.npc ? "#ffd89a" : "#ffffff";
+    ctx.fillText(name, tx, by + 3 * u);
+    let top = by - u;
+    // профессия
+    const role = o.role && ROLES[o.role];
+    if (role) {
+      const txt = gw(role[0], role[1], o.look);
+      const rs = 8 * Math.max(1, k - (k > 2 ? 1 : 0));
+      ctx.font = `${rs}px Arcade, monospace`;
+      const rw = Math.ceil(ctx.measureText(txt).width);
+      const ri = iconCanvas(role[3]);
+      const rih = rs + 2 * u;
+      const ww = rw + 7 * u + rih, hh = rs + 5 * u;
+      const rx = Math.round(x - ww / 2), ry = top - hh - 2 * u;
+      this.pill(ctx, rx, ry, ww, hh, u, role[2], "rgba(4,5,14,0.9)", "rgba(255,255,255,0.35)");
+      ctx.drawImage(ri, rx + 3 * u, ry + Math.round((hh - rih) / 2), rih, rih);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(txt, rx + 5 * u + rih, ry + Math.round((hh - rs) / 2) + u);
+      top = ry - u;
+    }
+    ctx.restore();
+    return top;
+  }
+
   bubble(ctx, text, x, y, size, me) {
     ctx.font = `${Math.round(size)}px Arcade, monospace`;
     const maxW = size * 18;
@@ -1396,61 +1516,83 @@ export class Game {
     if (line) lines.push(line);
     while (lines.length > 4) lines.shift();
     const lh = size * 1.5;
-    const w = Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width))) + size * 1.4;
-    const h = lines.length * lh + size * 0.9;
-    const bx = Math.round(x - w / 2), by = Math.round(y - h - size);
-    const z = Math.max(2, Math.round(size / 4));
+    const u = Math.max(2, Math.round(size / 8));
+    const w = Math.ceil(Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width))) + size * 1.6);
+    const h = Math.ceil(lines.length * lh + size * 0.9);
+    const bx = Math.round(x - w / 2), by = Math.round(y - h - u * 3);
+    // тень
+    ctx.fillStyle = "rgba(10,14,34,0.35)";
+    ctx.fillRect(bx + u, by + u * 2, w, h);
+    this.pill(ctx, bx, by, w, h, u, me ? "#fff3c4" : "#ffffff", "#1b1f2e", me ? "#ffffff" : "#e8f4ff");
+    ctx.fillStyle = me ? "#f2e2a8" : "#dfe8f4";
+    ctx.fillRect(bx + u, by + h - u, w - 2 * u, u);
+    // хвост
+    const cx = Math.round(x);
     ctx.fillStyle = "#1b1f2e";
-    ctx.fillRect(bx - z, by, w + z * 2, h); ctx.fillRect(bx, by - z, w, h + z * 2);
-    ctx.fillStyle = me ? "#fff3c4" : "#ffffff";
-    ctx.fillRect(bx, by, w, h);
-    ctx.fillStyle = "#1b1f2e";
-    ctx.fillRect(x - z * 2, by + h + z - z, z * 4, z);
-    ctx.fillRect(x - z, by + h + z, z * 2, z);
-    ctx.fillStyle = me ? "#fff3c4" : "#ffffff";
-    ctx.fillRect(x - z, by + h - z, z * 2, z * 2 - 0);
+    ctx.fillRect(cx - u * 2, by + h, u * 4, u); ctx.fillRect(cx - u, by + h + u, u * 2, u * 2);
+    ctx.fillStyle = me ? "#f2e2a8" : "#dfe8f4";
+    ctx.fillRect(cx - u, by + h - u, u * 2, u * 2);
     ctx.fillStyle = me ? "#7a5a10" : "#1b1f2e";
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    lines.forEach((l, i) => ctx.fillText(l, x, by + size * 0.6 + i * lh));
+    lines.forEach((l, i) => ctx.fillText(l, x, by + size * 0.55 + i * lh));
+  }
+
+  // деревянная табличка здания
+  signLabel(ctx, text, x, y, a) {
+    const k = this.fontUnit(), fs = 8 * k, u = k;
+    ctx.font = `${fs}px Arcade, monospace`;
+    const tw = Math.ceil(ctx.measureText(text).width);
+    const w = tw + 10 * u, h = fs + 7 * u;
+    const bx = Math.round(x - w / 2), by = Math.round(y - h);
+    ctx.save();
+    ctx.globalAlpha = a;
+    this.pill(ctx, bx, by, w, h, u, "#6a3a1c", "#24110a", "#a8673a");
+    ctx.fillStyle = "#552c14"; ctx.fillRect(bx + u, by + h - 2 * u, w - 2 * u, u);
+    ctx.fillStyle = "#d9b27a";
+    ctx.fillRect(bx + 2 * u, by + 2 * u, u, u); ctx.fillRect(bx + w - 3 * u, by + 2 * u, u, u);
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillText(text, x + u, by + 4 * u);
+    ctx.fillStyle = "#ffe6a8"; ctx.fillText(text, x, by + 3 * u);
+    ctx.restore();
   }
 
   drawOverlay(ctx, night) {
     const z = this.zoom;
-    const fs = Math.max(9, Math.round(z * 2.6));
+    const fs = 8 * this.fontUnit();
     const SX = (x) => (x - this.camX) * z, SY = (y) => (y - this.camY) * z;
     const p = this.player;
     const people = [];
-    if (!(this.cutscene && this.cutscene.type === "ride")) people.push({ pl: p, name: this.profile.name, self: true });
-    for (const r of this.remotes.values()) if (r.sc === this.sceneId) people.push({ pl: r, name: r.name });
+    if (!(this.cutscene && this.cutscene.type === "ride")) people.push({ pl: p, name: this.profile.name, self: true, look: this.profile.look, role: this.roleId() });
+    for (const r of this.remotes.values()) if (r.sc === this.sceneId) people.push({ pl: r, name: r.name, look: r.look, role: r.r });
 
-    // подписи зданий
+    // вывески зданий
     for (const l of this.map.labels) {
       const d = dist(l.x, l.y, p.x, p.y);
-      if (d > 140) continue;
-      const a = clamp((140 - d) / 60, 0, 1);
-      this.text(ctx, l.text, SX(l.x + 8), SY(l.y), fs, `rgba(255,236,170,${a})`, "center", `rgba(15,18,35,${0.85 * a})`);
+      if (d > 150) continue;
+      const a = clamp((150 - d) / 60, 0, 1);
+      this.signLabel(ctx, l.text, SX(l.x + 8), SY(l.y) + fs * 0.6, a);
     }
     // NPC
     for (const n of this.npcs.get(this.sceneId) || []) {
-      if (n.name) this.text(ctx, n.name, SX(n.x), SY(n.y - 30), fs * 0.85, "#f0c544");
+      if (n.name) this.nameplate(ctx, SX(n.x), SY(n.y - 30), n.name, { npc: true });
     }
-    // имена и пузыри
-    for (const { pl, name, self } of people) {
+    // имена, профессии и пузыри (свою табличку рисуем последней — поверх)
+    for (const { pl, name, self, look, role } of people.slice().reverse()) {
       const sit = self ? pl.sit : pl.a === "sit";
       const top = pl.y - 31 + (sit ? 3 : 0);
-      this.text(ctx, name, SX(pl.x), SY(top), fs, self ? "#bfe9ff" : "#ffffff");
+      const near = self ? 1 : clamp(1.4 - dist(pl.x, pl.y, p.x, p.y) / 260, 0.55, 1);
+      const yTop = this.nameplate(ctx, SX(pl.x), SY(top), name || "Мандрівник", { self, look, role, alpha: near });
       const em = pl.emote;
       if (em && this.time < em.until) {
         const s = EMOTES[em.e] || "!";
-        this.bubble(ctx, s, SX(pl.x), SY(top) - fs * 0.6, fs * 1.2, false);
+        this.bubble(ctx, s, SX(pl.x), yTop, fs * 1.2, false);
       } else if (pl.bubble) {
         const txt = pl.bubble.me ? `* ${name} ${pl.bubble.text} *` : pl.bubble.text;
-        this.bubble(ctx, txt, SX(pl.x), SY(top) - fs * 0.6, fs, pl.bubble.me);
+        this.bubble(ctx, txt, SX(pl.x), yTop, fs, pl.bubble.me);
       }
-      if (!self && pl.a === "fish") this.text(ctx, "~ рыбачит ~", SX(pl.x), SY(pl.y + 8), fs * 0.8, "#bfe9ff");
     }
-    if (this.jobs.fishing?.bite) this.text(ctx, "!", SX(p.x), SY(p.y - 40) - Math.abs(Math.sin(this.time * 12)) * z * 3, fs * 2.4, "#ffd23c");
+    if (this.jobs.fishing?.bite) this.text(ctx, "!", SX(p.x), SY(p.y - 48) - Math.abs(Math.sin(this.time * 12)) * z * 3, fs * 2.4, "#ffd23c");
 
     // стрелка к цели доставки
     const parcel = this.jobs.parcel;
@@ -1470,24 +1612,22 @@ export class Game {
         this.text(ctx, `№${parcel.num}`, ax, ay - fs * 1.4, fs, "#ffd23c");
       }
     }
+  }
 
-    // мини-карта
-    if (this.ui.showMinimap && this.sceneId === "out") {
-      const mm = this.minimap;
-      const s = Math.max(1, Math.round(z / 2.5));
-      const mw = mm.width * s, mh = mm.height * s;
-      const maxH = this.canvas.height * 0.35;
-      const k = Math.min(1, maxH / mh);
-      const w = mw * k, h = mh * k;
-      const x0 = this.canvas.width - w - 12 * this.dpr, y0 = this.canvas.height - h - 12 * this.dpr;
-      ctx.fillStyle = "rgba(15,18,35,0.8)"; ctx.fillRect(x0 - 4, y0 - 4, w + 8, h + 8);
-      ctx.globalAlpha = 0.92; ctx.drawImage(mm, x0, y0, w, h); ctx.globalAlpha = 1;
-      const sc = (w / (this.outdoor.w * TILE));
-      for (const r of this.remotes.values()) if (r.sc === "out") { ctx.fillStyle = "#ffffff"; ctx.fillRect(x0 + r.x * sc - 3, y0 + r.y * sc - 3, 6, 6); }
-      if (parcel) { ctx.fillStyle = "#ffd23c"; ctx.fillRect(x0 + (parcel.door.tx * TILE) * sc - 4, y0 + (parcel.door.ty * TILE) * sc - 4, 8, 8); }
-      ctx.fillStyle = Math.sin(this.time * 8) > 0 ? "#ff3c3c" : "#ffffff";
-      ctx.fillRect(x0 + p.x * sc - 4, y0 + p.y * sc - 4, 8, 8);
+  // мягкое затемнение краёв экрана
+  drawVignette(ctx, night) {
+    const W = this.canvas.width, H = this.canvas.height;
+    if (!this.vignette || this.vignette.width !== W || this.vignette.height !== H) {
+      const [c, vc] = makeCanvas(W, H);
+      const gr = vc.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.62);
+      gr.addColorStop(0, "rgba(8,12,40,0)");
+      gr.addColorStop(1, "rgba(8,12,40,1)");
+      vc.fillStyle = gr; vc.fillRect(0, 0, W, H);
+      this.vignette = c;
     }
+    ctx.globalAlpha = 0.22 + night * 0.25;
+    ctx.drawImage(this.vignette, 0, 0);
+    ctx.globalAlpha = 1;
   }
 
   renderCutscene(hour) {
@@ -1521,14 +1661,14 @@ export class Game {
     ctx.fillStyle = "#05070f";
     ctx.fillRect(0, 0, W, H * 0.08); ctx.fillRect(0, H * 0.92, W, H * 0.08);
     if (c.type === "ride") {
-      this.text(ctx, "Монорельс «Aurora»", W / 2, H * 0.08 + fs * 2, fs, "#ffffff");
-      this.text(ctx, c.dir === "down" ? "Следующая станция: Подножие" : "Следующая станция: Вершина", W / 2, H * 0.08 + fs * 3.6, fs * 0.7, "#bfe9ff");
+      this.text(ctx, "Монорейка «Aurora»", W / 2, H * 0.08 + fs * 2, fs, "#ffffff");
+      this.text(ctx, c.dir === "down" ? "Наступна станція: Підніжжя" : "Наступна станція: Вершина", W / 2, H * 0.08 + fs * 3.6, fs * 0.7, "#bfe9ff");
       const n = nightness(hour);
-      if (n > 0.5) this.text(ctx, "Смотрите — северное сияние!", W / 2, H * 0.08 + fs * 5, fs * 0.7, "#7affc8");
+      if (n > 0.5) this.text(ctx, "Погляньте — північне сяйво!", W / 2, H * 0.08 + fs * 5, fs * 0.7, "#7affc8");
     } else {
-      this.text(ctx, "Вид с вершины", W / 2, H * 0.08 + fs * 2, fs, "#ffffff");
+      this.text(ctx, "Вид з вершини", W / 2, H * 0.08 + fs * 2, fs, "#ffffff");
       const n = nightness(hour);
-      this.text(ctx, n > 0.5 ? "Северное сияние над хребтом" : n > 0.1 ? "Закат над хребтом" : "Горный хребет Ауроры", W / 2, H * 0.08 + fs * 3.6, fs * 0.7, "#bfe9ff");
+      this.text(ctx, n > 0.5 ? "Північне сяйво над хребтом" : n > 0.1 ? "Захід сонця над хребтом" : "Гірський хребет Аврори", W / 2, H * 0.08 + fs * 3.6, fs * 0.7, "#bfe9ff");
     }
   }
 }

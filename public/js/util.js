@@ -94,34 +94,34 @@ export const PAL = {
   ],
 };
 
-export const HAIR_STYLES = ["Короткая", "Длинная", "Пучок", "Ёжик", "Косички", "Каре", "Лысина"];
+export const HAIR_STYLES = ["Коротка", "Довга", "Пучок", "Їжачок", "Кіски", "Каре", "Лисина"];
 export const HATS = [
-  { id: "none", name: "Нет" },
+  { id: "none", name: "Немає" },
   { id: "beanie", name: "Шапка" },
-  { id: "pompom", name: "С помпоном" },
-  { id: "ushanka", name: "Ушанка" },
-  { id: "earmuffs", name: "Наушники" },
-  { id: "hood", name: "Капюшон" },
-  { id: "santa", name: "Колпак Санты", price: 60 },
-  { id: "antlers", name: "Оленьи рожки", price: 90 },
-  { id: "crown", name: "Ледяная корона", price: 250 },
+  { id: "pompom", name: "З помпоном" },
+  { id: "ushanka", name: "Вушанка" },
+  { id: "earmuffs", name: "Навушники" },
+  { id: "hood", name: "Каптур" },
+  { id: "santa", name: "Ковпак Санти", price: 60 },
+  { id: "antlers", name: "Оленячі ріжки", price: 90 },
+  { id: "crown", name: "Крижана корона", price: 250 },
 ];
 export const COATS = [
   { id: "puffer", name: "Пуховик" },
   { id: "coat", name: "Пальто" },
-  { id: "sweater", name: "Свитер" },
+  { id: "sweater", name: "Светр" },
   { id: "parka", name: "Парка" },
-  { id: "aurora", name: "Куртка «Сияние»", price: 180 },
+  { id: "aurora", name: "Куртка «Сяйво»", price: 180 },
 ];
 export const GLASSES = [
-  { id: "none", name: "Нет" },
-  { id: "round", name: "Круглые" },
-  { id: "ski", name: "Лыжная маска", price: 45 },
+  { id: "none", name: "Немає" },
+  { id: "round", name: "Круглі" },
+  { id: "ski", name: "Лижна маска", price: 45 },
 ];
 
 export const DEFAULT_LOOK = {
   skin: 1, hair: 0, hairColor: 2, hat: "pompom", hatColor: 0,
-  coat: "puffer", coatColor: 5, scarf: 3, pants: 11, boots: 12, glasses: "none",
+  coat: "puffer", coatColor: 5, scarf: 3, pants: 11, boots: 12, glasses: "none", g: "m",
 };
 
 export function randomLook() {
@@ -142,6 +142,22 @@ export function randomLook() {
     glasses: "none",
   };
 }
+export function randomLookKeep(prev) {
+  return { ...randomLook(), boots: prev.boots, g: prev.g };
+}
+
+// ---------- род: автоматические окончания ----------
+const MALE_A = new Set(["микола", "ілля", "сава", "мусій", "никита", "илья", "кузьма", "фома", "лука", "савва", "данила", "гаврила", "саша", "миша", "гриша", "паша", "лёша", "леша", "дима", "ваня", "коля", "толя", "петя", "вова", "федя", "сеня", "стёпа", "степа", "гоша", "жора", "лёва", "лева", "яша", "костя", "витя", "серёжа", "сережа", "алёша", "алеша", "nikita", "luca", "luka", "sasha", "misha", "ilya", "jonah", "joshua", "elijah", "noah"]);
+const FEMALE_X = new Set(["любовь", "нинель", "эсфирь", "рахиль", "юдифь", "alice", "kate", "rose", "grace", "elise", "chloe", "zoe", "sophie", "jane", "anne", "marie", "mary", "ruth", "lily", "emily", "lucy", "molly", "ellie", "nicole", "isabelle", "michelle", "josephine", "caroline"]);
+export function guessGender(name) {
+  const n = String(name || "").trim().toLowerCase().split(/\s+/)[0] || "";
+  if (!n) return "m";
+  if (MALE_A.has(n)) return "m";
+  if (FEMALE_X.has(n)) return "f";
+  return /[аяa]$/.test(n) ? "f" : "m";
+}
+// g("приехал", "приехала", look) — слово в нужном роде
+export function g(m, f, look) { return look && look.g === "f" ? f : m; }
 
 export function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

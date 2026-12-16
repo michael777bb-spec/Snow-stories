@@ -1,11 +1,14 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="uk">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Snow Stories — зимняя RP-деревня</title>
-  <meta name="description" content="Пиксельная зимняя RP-игра с мультиплеером: три карты, дома, работа, кафе, каток, монорельс и северное сияние.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Snow Stories — зимове RP-селище</title>
+  <meta name="description" content="Піксельна зимова RP-гра з мультиплеєром: три карти, будинки, робота, кафе, ковзанка, монорейка та північне сяйво.">
   <meta name="theme-color" content="#0b1028">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Cpath fill='%23bfe9ff' d='M4 0h1v9H4zM0 4h9v1H0zM1 1h1v1H1zM2 2h1v1H2zM7 1h1v1H7zM6 2h1v1H6zM1 7h1v1H1zM2 6h1v1H2zM7 7h1v1H7zM6 6h1v1H6z'/%3E%3C/svg%3E">
   <link rel="preload" href="fonts/PressStart2P-Regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="css/style.css">
@@ -13,29 +16,33 @@
 <body>
   <div id="menu">
     <canvas id="menu-bg"></canvas>
+    <div class="menu-shade"></div>
     <header class="title">
-      <h1>SNOW<span>STORIES</span></h1>
-      <p>Зимняя RP-деревня · мультиплеер · до 10 игроков на карте</p>
+      <canvas id="logo" width="10" height="10" aria-label="Snow Stories"></canvas>
+      <p class="tagline"><span>Зимове RP-селище</span><i></i><span>мультиплеєр</span><i></i><span>до 10 гравців на карті</span></p>
     </header>
     <main class="menu-main">
-      <section class="panel menu-left">
-        <h2>Ваш персонаж</h2>
+      <section class="panel snowcap menu-left">
+        <div class="panel-title"><span class="pt-icon" data-ico="smile"></span>Ваш персонаж</div>
         <div id="editor" class="editor"></div>
       </section>
-      <section class="panel menu-right">
-        <h2>Выберите карту</h2>
+      <section class="panel snowcap menu-right">
+        <div class="panel-title"><span class="pt-icon" data-ico="map"></span>Куди вирушимо?<span class="online-total" id="online-total"></span></div>
         <div id="maps" class="maps"></div>
-        <div id="menu-coins" class="menu-coins"></div>
+        <div class="menu-bottom">
+          <button class="wallet-chip" id="menu-wallet" title="Гаманець"></button>
+          <span class="hint">Сніжинки заробляються роботою й зберігаються на цьому пристрої</span>
+        </div>
       </section>
     </main>
-    <footer class="menu-foot">WASD — ходить · E — действие · Enter — чат · F — снежок · B — обустроить дом</footer>
+    <footer class="menu-foot" id="menu-foot"></footer>
   </div>
 
   <canvas id="game" class="hidden"></canvas>
   <div id="hud" class="hidden"></div>
   <div id="prompt" class="hidden"></div>
   <div id="toasts"></div>
-  <div id="loading" class="hidden"><div class="panel"><span id="loading-text">Подключение...</span></div></div>
+  <div id="loading" class="hidden"><div class="panel snowcap loading-box"><div class="spin"></div><span id="loading-text">Підключення...</span></div></div>
 
   <script type="module" src="js/main.js"></script>
 </body>

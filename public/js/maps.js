@@ -5,20 +5,20 @@ import { MapBuilder, T } from "./world.js";
 export const MAP_INFO = {
   amela: {
     name: "Amela",
-    sub: "Уютная деревушка",
-    desc: "Площадь с огромной ёлкой, ярмарка, кафе «Корица», замёрзший пруд. Работа: уборка снега.",
+    sub: "Затишне селище",
+    desc: "Площа з величезною ялинкою, ярмарок, кафе «Кориця», замерзлий ставок. Робота: прибирання снігу.",
     color: "#d63c3c",
   },
   aurora: {
     name: "Aurora",
-    sub: "Монорельс в горы",
-    desc: "Монорельс с видом на горы и северное сияние. Наверху — смотровая площадка, каток и кафе. Работа: катание на катке, бариста.",
+    sub: "Монорейка в гори",
+    desc: "Монорейка з видом на гори та північне сяйво. Нагорі — оглядовий майданчик, ковзанка й кафе. Робота: катання на ковзанці, бариста.",
     color: "#36e0a0",
   },
   winterfell: {
     name: "Winterfell",
-    sub: "Лапландия",
-    desc: "Бревенчатые избушки, чумы-коты, олени и хаски, полярный круг и подлёдная рыбалка. Работа: почта, рыбалка, олени.",
+    sub: "",
+    desc: "Зрубні хатинки, саамські коти, олені й хаскі, полярне коло та підлідна риболовля. Робота: пошта, риболовля, олені.",
     color: "#5aa8e8",
   },
 };
@@ -44,7 +44,7 @@ function house(b, x, y, n, style = "plank", wall) {
   });
   const id = "h" + n;
   o.houseId = id;
-  b.interact(o.door.tx, o.door.ty, "house", "Дом №" + n, { house: id, num: n });
+  b.interact(o.door.tx, o.door.ty, "house", "Будинок №" + n, { house: id, num: n });
   b.houses.push({ id, num: n, door: o.door, style, wall: o.wall });
   return o;
 }
@@ -119,8 +119,8 @@ function buildAmela() {
     b.rect(x + 2, 46, 1, 2, T.PATH);
   }
   // кафе и лавка на площади
-  shopBuilding(b, "cafe", 27, 16, "Кафе «Корица»");
-  shopBuilding(b, "shop", 38, 16, "Лавка «Снежинка»");
+  shopBuilding(b, "cafe", 27, 16, "Кафе «Кориця»");
+  shopBuilding(b, "shop", 38, 16, "Крамниця «Сніжинка»");
   b.add("xtree", 34, 24);
   b.add("stall", 27, 27, {});
   b.add("stall", 42, 27, {});
@@ -131,7 +131,7 @@ function buildAmela() {
   // пруд
   b.add("bench", 52, 19); b.add("bench", 62, 18); b.add("bench", 56, 33);
   b.add("snowman", 49, 22); b.add("lamp", 50, 21); b.add("lamp", 67, 22); b.add("lamp", 50, 31);
-  b.label(59, 19, "Замёрзший пруд");
+  b.label(59, 19, "Замерзлий ставок");
   // парк на западе
   b.add("woodpile", 6, 18); b.add("snowman", 14, 20); b.add("bench", 16, 25);
   b.add("sleigh", 20, 18); b.add("sign", 24, 23);
@@ -164,16 +164,16 @@ function buildAurora() {
   b.rect(24, 11, 22, 4, T.WOOD);
   b.add("telescope", 27, 11); b.add("telescope", 35, 11); b.add("telescope", 43, 11);
   b.add("bench", 30, 11); b.add("bench", 38, 11);
-  b.interact(27, 12, "telescope", "Смотреть на горы"); b.interact(35, 12, "telescope", "Смотреть на горы"); b.interact(43, 12, "telescope", "Смотреть на горы");
-  b.label(35, 10, "Смотровая площадка");
+  b.interact(27, 12, "telescope", "Дивитися на гори"); b.interact(35, 12, "telescope", "Дивитися на гори"); b.interact(43, 12, "telescope", "Дивитися на гори");
+  b.label(35, 10, "Оглядовий майданчик");
   // верхняя станция монорельса
   b.add("station", 58, 11);
-  b.interact(61, 14, "station", "Монорельс: вниз", { dir: "down" }, 18);
-  b.label(61, 8.6, "Станция «Вершина»");
+  b.interact(61, 14, "station", "Монорейка: вниз", { dir: "down" }, 18);
+  b.label(61, 8.6, "Станція «Вершина»");
   // променад
   b.rect(3, 15, 66, 2, T.PATH);
   // ряд зданий (тот же уровень, что и каток)
-  shopBuilding(b, "cafe", 4, 18, "Кафе «Сияние»");
+  shopBuilding(b, "cafe", 4, 18, "Кафе «Сяйво»");
   b.rect(7, 21, 1, 2, T.PATH);
   let n = 1;
   for (const x of [12, 18]) { house(b, x, 18, n++); b.rect(x + 2, 21, 1, 2, T.PATH); }
@@ -186,7 +186,7 @@ function buildAurora() {
   rinkBoards(b, 23, 26, 48, 38, [[35, 26], [36, 26], [35, 38], [36, 38]]);
   b.rect(35, 25, 2, 1, T.PATH);
   for (const [x, y] of [[22, 25], [49, 25], [22, 39], [49, 39], [22, 31], [49, 31]]) b.add("lamp", x, y);
-  b.label(35.5, 25.5, "Каток");
+  b.label(35.5, 25.5, "Ковзанка");
   b.add("bench", 18, 28); b.add("bench", 18, 33); b.add("bench", 52, 28); b.add("bench", 52, 33);
   b.add("snowman", 14, 30); b.add("xtree", 58, 30);
   lampsAlong(b, [3, 10, 17, 24, 47, 54, 61, 68], 25);
@@ -202,10 +202,10 @@ function buildAurora() {
 
   // нижняя станция
   b.add("station", 58, 66);
-  b.interact(61, 69, "station", "Монорельс: наверх", { dir: "up" }, 18);
-  b.label(61, 63.5, "Станция «Подножие»");
+  b.interact(61, 69, "station", "Монорейка: нагору", { dir: "up" }, 18);
+  b.label(61, 63.5, "Станція «Підніжжя»");
   b.rect(3, 70, 66, 2, T.PATH);
-  shopBuilding(b, "cafe", 29, 73, "Кафе «Подножие»");
+  shopBuilding(b, "cafe", 29, 73, "Кафе «Підніжжя»");
   b.rect(32, 76, 1, 2, T.PATH);
   for (const x of [5, 11, 17, 39, 45, 51]) { house(b, x, 73, n++); b.rect(x + 2, 76, 1, 2, T.PATH); }
   b.rect(3, 78, 66, 2, T.PATH);
@@ -257,18 +257,18 @@ function buildWinterfell() {
   b.path([[40, 44], [28, 46], [26, 48]], 2, T.PATH);
   // полярный круг
   b.decals.push({ type: "arctic", x0: 3, x1: 77, y: 34 });
-  b.add("sign", 36, 33); b.label(36, 32.5, "Северный полярный круг 66°33′");
+  b.add("sign", 36, 33); b.label(36, 32.5, "Північне полярне коло 66°33′");
 
   // избушки
   let n = 1;
   for (const x of [5, 12, 19, 55, 62, 69]) { house(b, x, 9, n++, "log"); b.rect(x + 2, 12, 1, 2, T.PATH); }
   for (const x of [52, 59, 66]) { house(b, x, 36, n++, "log"); }
   // почта, сувенирная лавка, кафе
-  shopBuilding(b, "post", 26, 9, "Почта Лапландии", { style: "log", wall: "wood", roof: "#a33a2f" });
+  shopBuilding(b, "post", 26, 9, "Пошта «Полярна»", { style: "log", wall: "wood", roof: "#a33a2f" });
   b.rect(29, 12, 1, 2, T.PATH);
-  shopBuilding(b, "shop", 44, 9, "Сувениры «Северный олень»", { style: "log", wall: "wood", roof: "#2c4a9a" });
+  shopBuilding(b, "shop", 44, 9, "Сувеніри «Північний олень»", { style: "log", wall: "wood", roof: "#2c4a9a" });
   b.rect(47, 12, 1, 2, T.PATH);
-  shopBuilding(b, "cafe", 31, 19, "Кафе «Олений рог»", { style: "log", wall: "wood", roof: "#3a5a3a" });
+  shopBuilding(b, "cafe", 31, 19, "Кафе «Оленячий ріг»", { style: "log", wall: "wood", roof: "#3a5a3a" });
   b.add("xtree", 44, 25);
   b.add("bench", 33, 26); b.add("bench", 46, 30);
   b.add("campfire", 38, 29); b.add("bench", 37, 31);
@@ -276,28 +276,28 @@ function buildWinterfell() {
 
   // коты (чумы)
   const k1 = b.add("kota", 8, 22); b.add("campfire", 13, 25);
-  b.interact(9, 24, "door", "Кота (чум)", { to: "kota:main", place: "kota", name: "Кота у костра" });
-  b.places.push({ scene: "kota:main", kind: "kota", name: "Кота у костра", door: { tx: 9, ty: 24 } });
+  b.interact(9, 24, "door", "Кота (намет)", { to: "kota:main", place: "kota", name: "Кота біля вогнища" });
+  b.places.push({ scene: "kota:main", kind: "kota", name: "Кота біля вогнища", door: { tx: 9, ty: 24 } });
   b.reserve(9, 24, 1, 1);
   void k1;
   b.add("kota", 16, 33); b.add("campfire", 21, 35);
   b.add("kota", 4, 28);
-  b.label(9, 21, "Саамская стоянка");
+  b.label(9, 21, "Саамська стоянка");
 
   // оленья ферма
   fenceRect(b, 4, 41, 24, 57, [[24, 47], [24, 48]]);
   b.add("woodpile", 6, 42); b.add("sleigh", 18, 43);
-  b.interact(25, 47, "reindeer", "Покормить оленей");
-  b.label(14, 40, "Оленья ферма");
+  b.interact(25, 47, "reindeer", "Погодувати оленів");
+  b.label(14, 40, "Оленяча ферма");
   // хаски
   b.add("kennel", 29, 49); b.add("kennel", 33, 49); b.add("sleigh", 30, 53);
-  b.label(32, 47.5, "Питомник хаски");
+  b.label(32, 47.5, "Розплідник хаскі");
   // озеро
   b.ellipse(62, 51, 14, 8.5, T.ICE);
   const holes = [[55, 48], [60, 46], [66, 48], [57, 53], [63, 54], [69, 52]];
-  for (const [x, y] of holes) { b.add("icehole", x, y); b.interact(x, y, "fish", "Порыбачить", {}, 12); }
+  for (const [x, y] of holes) { b.add("icehole", x, y); b.interact(x, y, "fish", "Порибалити", {}, 12); }
   b.add("woodpile", 74, 43); b.add("bench", 50, 44);
-  b.label(62, 43, "Озеро Инари");
+  b.label(62, 43, "Озеро Інарі");
   lampsAlong(b, [4, 10, 17, 24, 33, 38, 42, 51, 58, 65, 72], 16);
   lampsAlong(b, [49, 56, 63, 70], 41);
   lampsAlong(b, [42], 40); lampsAlong(b, [38], 56);
@@ -341,7 +341,7 @@ function interiorShell(id, W, H, opts) {
   const dx = Math.floor(W / 2);
   b.set(dx, H - 1, T.DOOR);
   b.reserve(dx, H - 2, 1, 1);
-  b.interact(dx, H - 1, "exit", "Выйти на улицу", {}, 12);
+  b.interact(dx, H - 1, "exit", "Вийти надвір", {}, 12);
   const wins = [];
   for (const wx of opts.windows || []) wins.push({ x: wx * TILE + 2, y: 1 * TILE - 6, w: 28, h: 18 });
   return { b, dx, wins };
@@ -354,7 +354,7 @@ export function buildInterior(scene, houseInfo) {
     const num = houseInfo ? houseInfo.num : 1;
     const { b, dx, wins } = interiorShell(scene, 12, 10, { windows: [2, 8] });
     return b.build({
-      name: "Дом №" + num, interior: "house", house: key,
+      name: "Будинок №" + num, interior: "house", house: key,
       wallColor: wallColors[num % wallColors.length], wallWindows: wins,
       spawn: { x: dx * TILE + 8, y: 8 * TILE + 8 },
       floorArea: [1, 3, 10, 6],
@@ -371,11 +371,11 @@ export function buildInterior(scene, houseInfo) {
     b.add("f_sofa", 12, 5, { v: 0 }); b.add("f_rug", 12, 6, { v: 3 });
     b.add("f_plant", 14, 8); b.add("f_plant", 1, 9 - 1);
     b.interact(5, 5, "shop", "Меню кафе", { shop: "cafe" });
-    b.interact(8, 3, "barista", "Работа: бариста");
+    b.interact(8, 3, "barista", "Робота: бариста");
     return b.build({
       name: "Кафе", interior: "cafe", wallColor: "#e9d3b0", wallWindows: wins, wallPattern: 1,
       spawn: { x: dx * TILE + 8, y: 9 * TILE + 8 },
-      npcSpawns: [{ kind: "person", x: 4 * TILE + 8, y: 3 * TILE + 12, look: NPC_LOOKS.barista, name: "Бариста Мия", static: true }],
+      npcSpawns: [{ kind: "person", x: 4 * TILE + 8, y: 3 * TILE + 12, look: NPC_LOOKS.barista, name: "Бариста Мія", static: true }],
     });
   }
   if (kind === "shop") {
@@ -384,12 +384,12 @@ export function buildInterior(scene, houseInfo) {
     b.add("shelfI", 1, 3); b.add("shelfI", 9, 3);
     b.add("f_gifts", 1, 6, { v: 1 }); b.add("f_bear", 10, 6); b.add("f_globe", 10, 5);
     b.add("f_rug", 5, 6, { v: 1 }); b.add("f_plant", 1, 7);
-    b.interact(5, 5, "shop", "Купить одежду и мебель", { shop: "goods" });
+    b.interact(5, 5, "shop", "Купити одяг і меблі", { shop: "goods" });
     void wins;
     return b.build({
-      name: "Лавка", interior: "shop", wallColor: "#c6dcc0",
+      name: "Крамниця", interior: "shop", wallColor: "#c6dcc0",
       spawn: { x: dx * TILE + 8, y: 7 * TILE + 8 },
-      npcSpawns: [{ kind: "person", x: 5 * TILE + 8, y: 3 * TILE + 12, look: NPC_LOOKS.seller, name: "Продавщица Айно", static: true }],
+      npcSpawns: [{ kind: "person", x: 5 * TILE + 8, y: 3 * TILE + 12, look: NPC_LOOKS.seller, name: "Продавчиня Айно", static: true }],
     });
   }
   if (kind === "post") {
@@ -397,11 +397,11 @@ export function buildInterior(scene, houseInfo) {
     b.add("counter", 3, 4, { w: 5, v: 2 });
     b.add("shelfI", 1, 3, { v: "post" }); b.add("shelfI", 9, 3, { v: "post" });
     b.add("f_gifts", 10, 6, { v: 2 }); b.add("f_gifts", 1, 6, { v: 0 }); b.add("f_plant", 10, 7);
-    b.interact(5, 5, "post", "Почта: доставка посылок");
+    b.interact(5, 5, "post", "Пошта: доставка посилок");
     return b.build({
-      name: "Почта", interior: "post", wallColor: "#b9cfe0",
+      name: "Пошта", interior: "post", wallColor: "#b9cfe0",
       spawn: { x: dx * TILE + 8, y: 7 * TILE + 8 },
-      npcSpawns: [{ kind: "person", x: 5 * TILE + 8, y: 3 * TILE + 12, look: NPC_LOOKS.post, name: "Почтальон Ойва", static: true }],
+      npcSpawns: [{ kind: "person", x: 5 * TILE + 8, y: 3 * TILE + 12, look: NPC_LOOKS.post, name: "Листоноша Ойва", static: true }],
     });
   }
   if (kind === "kota") {

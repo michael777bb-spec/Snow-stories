@@ -1,34 +1,100 @@
-// Интерфейс: меню, редактор персонажа, HUD, чат, магазины, инвентарь, мини-игры
-import { PAL, HATS, COATS, GLASSES, HAIR_STYLES, MAX_PLAYERS, escapeHtml, clockText, gameHour, nightness, randomLook, makeCanvas } from "./util.js";
-import { getCharSprite, ITEMS, DRINKS, itemIcon, flakeIcon } from "./sprites.js";
+// Интерфейс: редактор персонажа, HUD, чат, гаманець, рюкзак, карта, магазины, мини-игры, сенсорное управление
+import { PAL, HATS, COATS, GLASSES, HAIR_STYLES, MAX_PLAYERS, TILE, escapeHtml, clockText, gameHour, nightness, randomLookKeep, makeCanvas, guessGender, g as gw, hash2 } from "./util.js";
+import { getCharSprite, ITEMS, DRINKS, FOODS, GEAR, itemIcon } from "./sprites.js";
 import { FURN, furnIcon } from "./world.js";
 import { MAP_INFO } from "./maps.js";
 import { saveProfile, addCoins, invAdd, furnAdd } from "./profile.js";
+import { ico, iconUrl, iconCanvas } from "./icons.js";
+import { drawPanorama } from "./panorama.js";
+const hh = (x, y, s) => Math.floor(hash2(x, y, s) * 1e6);
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+export const IS_TOUCH = typeof window !== "undefined" && ("ontouchstart" in window || navigator.maxTouchPoints > 0);
 
-let FLAKE_URL = null;
-export function coinHtml(n) {
-  if (!FLAKE_URL) FLAKE_URL = flakeIcon(2).toDataURL();
-  return `<span class="coin"><img src="${FLAKE_URL}" alt="">${n}</span>`;
+export function coinHtml(n, cls = "") {
+  return `<span class="coin ${cls}">${ico("coin")}<b>${n}</b></span>`;
 }
-const iconUrl = new Map();
+const iconUrlMap = new Map();
 function iconImg(id) {
-  if (!iconUrl.has(id)) iconUrl.set(id, itemIcon(id, 3).toDataURL());
-  return `<img class="icon" src="${iconUrl.get(id)}" alt="">`;
+  if (!iconUrlMap.has(id)) iconUrlMap.set(id, itemIcon(id, 3).toDataURL());
+  return `<img class="icon" src="${iconUrlMap.get(id)}" alt="">`;
 }
 function furnImg(id, v = 0) {
   const key = "f" + id + v;
-  if (!iconUrl.has(key)) {
+  if (!iconUrlMap.has(key)) {
     const s = furnIcon(id, v);
     const k = Math.min(3, Math.floor(48 / Math.max(s.width, s.height)) || 1);
     const [c, ctx] = makeCanvas(s.width * k, s.height * k);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(s, 0, 0, s.width * k, s.height * k);
-    iconUrl.set(key, c.toDataURL());
+    iconUrlMap.set(key, c.toDataURL());
   }
-  return `<img class="icon furn" src="${iconUrl.get(key)}" alt="">`;
+  return `<img class="icon furn" src="${iconUrlMap.get(key)}" alt="">`;
+}
+function portrait(look, scale = 4) {
+  const s = getCharSprite(look, 0, 0);
+  const [c, ctx] = makeCanvas(22 * scale, 22 * scale);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(s, 0, 0, 22, 22, 0, 0, 22 * scale, 22 * scale);
+  return c.toDataURL();
+}
+// цвет имени в чате — стабильный для каждого игрока
+const NAME_COLORS = ["#9fd8ff", "#ffd27a", "#9dffc8", "#ffa8c8", "#c8b0ff", "#ffb88a", "#a8f0ff", "#e8ff9a"];
+function nameColor(name) {
+  let h = 0;
+  for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return NAME_COLORS[Math.abs(h) % NAME_COLORS.length];
+}
+
+// ======================= СЦЕНКА С ПЕРСОНАЖЕМ =======================
+function drawStage(ctx, W, H, t, look, dir, walking) {
+  const hour = gameHour();
+  const n = nightness(hour);
+  drawPanorama(ctx, 0, 0, W, H - 10, { t, hour, scroll: t * 3, lift: 0.85 });
+  // снежный пригорок
+  const gy = H - 14;
+  for (let x = 0; x < W; x++) {
+    const y = gy + Math.round(Math.sin(x * 0.07) * 1.5 + Math.sin(x * 0.19) * 0.7);
+    ctx.fillStyle = n > 0.5 ? "#b9c8e6" : "#f4f8ff";
+    ctx.fillRect(x, y, 1, H - y);
+    ctx.fillStyle = n > 0.5 ? "#dfe8fa" : "#ffffff";
+    ctx.fillRect(x, y, 1, 1);
+  }
+  // ёлочка
+  const pine = (px, py, s) => {
+    for (let i = 0; i < 6 * s; i++) {
+      const w = Math.floor(i / 2) + 1;
+      ctx.fillStyle = i % 4 === 0 ? "#ffffff" : n > 0.5 ? "#1d4a3a" : "#2f6a50";
+      ctx.fillRect(px - w, py + i, w * 2 + 1, 1);
+    }
+    ctx.fillStyle = "#5a3a20"; ctx.fillRect(px, py + 6 * s, 1, 2);
+  };
+  pine(W - 9, gy - 15, 2);
+  pine(W - 17, gy - 8, 1);
+  // фонарь
+  const lx = 8;
+  ctx.fillStyle = "#2a2f3a"; ctx.fillRect(lx, gy - 22, 1, 22); ctx.fillRect(lx - 1, gy - 1, 3, 1);
+  ctx.fillRect(lx - 1, gy - 25, 3, 3);
+  ctx.fillStyle = n > 0.2 ? "#ffd86a" : "#f6e8c0"; ctx.fillRect(lx, gy - 24, 1, 1);
+  if (n > 0.2) {
+    const gr = ctx.createRadialGradient(lx, gy - 24, 0, lx, gy - 24, 18);
+    gr.addColorStop(0, `rgba(255,210,120,${0.45 * n})`); gr.addColorStop(1, "rgba(255,210,120,0)");
+    ctx.fillStyle = gr; ctx.fillRect(lx - 18, gy - 42, 36, 36);
+  }
+  // тень и персонаж
+  ctx.fillStyle = "rgba(40,60,110,0.28)";
+  ctx.fillRect(Math.floor(W / 2) - 7, gy + 1, 14, 2);
+  const frame = walking ? Math.floor(t * 6) % 4 : 0;
+  const s = getCharSprite(look, dir, frame);
+  ctx.drawImage(s, Math.floor(W / 2) - 11, gy + 2 - 28);
+  // снег
+  for (let i = 0; i < 26; i++) {
+    const x = (((i * 37.3 + Math.sin(t + i) * 3 - t * 3) % W) + W) % W;
+    const y = (i * 23.7 + t * (6 + (i % 4) * 2)) % H;
+    ctx.fillStyle = i % 5 === 0 ? "#ffffff" : "rgba(255,255,255,0.7)";
+    ctx.fillRect(Math.floor(x), Math.floor(y), 1, 1);
+  }
 }
 
 // ======================= РЕДАКТОР ПЕРСОНАЖА =======================
@@ -38,94 +104,158 @@ export class CharEditor {
     this.profile = profile;
     this.onChange = onChange;
     this.dir = 0;
+    this.tab = "body";
+    this.walk = false;
+    if (!profile.look.g) profile.look.g = guessGender(profile.name);
     this.render();
     this.anim();
   }
 
-  options() {
+  groups() {
     const own = (it) => !it.price || this.profile.owned.includes(it.id);
-    const colors = (n) => PAL.cloth.map((c, i) => ({ v: i, color: c }));
-    return [
-      { key: "skin", label: "Кожа", list: PAL.skin.map((c, i) => ({ v: i, color: c })) },
-      { key: "hair", label: "Причёска", list: HAIR_STYLES.map((n, i) => ({ v: i, name: n })) },
-      { key: "hairColor", label: "Цвет волос", list: PAL.hair.map((c, i) => ({ v: i, color: c })) },
-      { key: "hat", label: "Шапка", list: HATS.map((h) => ({ v: h.id, name: h.name, lock: !own(h), price: h.price })) },
-      { key: "hatColor", label: "Цвет шапки", list: colors() },
-      { key: "coat", label: "Одежда", list: COATS.map((h) => ({ v: h.id, name: h.name, lock: !own(h), price: h.price })) },
-      { key: "coatColor", label: "Цвет одежды", list: colors() },
-      { key: "scarf", label: "Шарф", list: [{ v: -1, name: "Нет" }, ...PAL.cloth.map((c, i) => ({ v: i, color: c }))] },
-      { key: "pants", label: "Брюки", list: colors() },
-      { key: "boots", label: "Обувь", list: colors() },
-      { key: "glasses", label: "Очки", list: GLASSES.map((h) => ({ v: h.id, name: h.name, lock: !own(h), price: h.price })) },
-    ];
+    const colors = () => PAL.cloth.map((c, i) => ({ v: i, color: c }));
+    return {
+      body: [
+        { key: "skin", label: "Шкіра", list: PAL.skin.map((c, i) => ({ v: i, color: c })) },
+        { key: "hair", label: "Зачіска", list: HAIR_STYLES.map((n, i) => ({ v: i, name: n })) },
+        { key: "hairColor", label: "Колір волосся", list: PAL.hair.map((c, i) => ({ v: i, color: c })) },
+      ],
+      clothes: [
+        { key: "coat", label: "Верхній одяг", list: COATS.map((h) => ({ v: h.id, name: h.name, lock: !own(h), price: h.price })) },
+        { key: "coatColor", label: "Колір", list: colors() },
+        { key: "pants", label: "Штани", list: colors() },
+        { key: "boots", label: "Взуття", list: colors() },
+      ],
+      acc: [
+        { key: "hat", label: "Головний убір", list: HATS.map((h) => ({ v: h.id, name: h.name, lock: !own(h), price: h.price })) },
+        { key: "hatColor", label: "Колір шапки", list: colors() },
+        { key: "scarf", label: "Шарф", list: [{ v: -1, name: "Немає", color: null }, ...PAL.cloth.map((c, i) => ({ v: i, color: c }))] },
+        { key: "glasses", label: "Окуляри", list: GLASSES.map((h) => ({ v: h.id, name: h.name, lock: !own(h), price: h.price })) },
+      ],
+    };
+  }
+
+  changed() {
+    saveProfile(this.profile);
+    this.updatePlate();
+    this.onChange?.();
+  }
+
+  updatePlate() {
+    const p = this.profile;
+    if (this.plate) this.plate.innerHTML = `${ico(p.look.g === "f" ? "female" : "male")}<span>${escapeHtml(p.name || "Без імені")}</span>`;
+    this.root.querySelectorAll(".seg-g button").forEach((b) => b.classList.toggle("on", b.dataset.g === p.look.g));
+    const hint = this.root.querySelector(".g-hint");
+    if (hint) hint.textContent = p.gManual ? "Закінчення: за вибором" : "Закінчення: авто за іменем";
   }
 
   render() {
     const p = this.profile;
     this.root.innerHTML = "";
-    const prev = el("div", "char-preview");
-    this.canvas = el("canvas");
-    this.canvas.width = 22 * 6; this.canvas.height = 30 * 6;
-    prev.appendChild(this.canvas);
-    const rot = el("div", "rot");
-    const bl = el("button", "btn small", "◄"), br = el("button", "btn small", "►");
+    // сцена
+    const stage = el("div", "stage");
+    this.canvas = el("canvas", "stage-cv");
+    this.canvas.width = 80; this.canvas.height = 56;
+    stage.appendChild(this.canvas);
+    this.plate = el("div", "plate");
+    stage.appendChild(this.plate);
+    const bl = el("button", "btn icon-btn rot-l", "&lt;"), br = el("button", "btn icon-btn rot-r", "&gt;");
+    bl.title = "Повернути"; br.title = "Повернути";
     bl.onclick = () => (this.dir = [2, 3, 1, 0][this.dir] ?? 0);
     br.onclick = () => (this.dir = [1, 0, 3, 2][this.dir] ?? 0);
-    rot.append(bl, br);
-    prev.appendChild(rot);
-    this.root.appendChild(prev);
+    const wk = el("button", "btn icon-btn walk", ico("run"));
+    wk.title = "Пройтися";
+    wk.onclick = () => { this.walk = !this.walk; wk.classList.toggle("on", this.walk); };
+    stage.append(bl, br, wk);
+    this.root.appendChild(stage);
 
-    const nameRow = el("label", "name-row", "<span>Имя</span>");
-    const inp = el("input");
+    // имя и пол
+    const nameRow = el("div", "name-row");
+    const inp = el("input", "name-input");
     inp.maxLength = 16;
-    inp.placeholder = "Имя персонажа";
+    inp.placeholder = "Ім'я персонажа";
     inp.value = p.name;
-    inp.oninput = () => { p.name = inp.value.replace(/[<>]/g, "").slice(0, 16); saveProfile(p); this.onChange?.(); };
-    nameRow.appendChild(inp);
+    inp.oninput = () => {
+      p.name = inp.value.replace(/[<>]/g, "").slice(0, 16);
+      if (!p.gManual) p.look.g = guessGender(p.name);
+      this.changed();
+    };
+    const seg = el("div", "seg seg-g");
+    for (const [gv, label] of [["m", "Він"], ["f", "Вона"]]) {
+      const b = el("button", "btn seg-btn", `${ico(gv === "f" ? "female" : "male")}<span>${label}</span>`);
+      b.dataset.g = gv;
+      b.onclick = () => { p.look.g = gv; p.gManual = true; this.changed(); };
+      seg.appendChild(b);
+    }
+    nameRow.append(inp, seg);
     this.root.appendChild(nameRow);
+    const gh = el("div", "g-hint hint");
+    gh.title = "Натисніть, щоб знову визначати за іменем";
+    gh.onclick = () => { p.gManual = false; p.look.g = guessGender(p.name); this.changed(); };
+    this.root.appendChild(gh);
+
+    // вкладки
+    const tabs = el("div", "tabs ed-tabs");
+    for (const [k, n] of [["body", "Зовнішність"], ["clothes", "Одяг"], ["acc", "Аксесуари"]]) {
+      const b = el("button", "tab" + (this.tab === k ? " on" : ""), n);
+      b.onclick = () => { this.tab = k; this.render(); };
+      tabs.appendChild(b);
+    }
+    this.root.appendChild(tabs);
 
     const rows = el("div", "opt-rows");
-    for (const o of this.options()) {
-      const row = el("div", "opt-row");
-      row.appendChild(el("span", "opt-label", o.label));
-      const l = el("button", "btn arrow", "◄"), r = el("button", "btn arrow", "►");
-      const val = el("span", "opt-val");
-      const idx = () => Math.max(0, o.list.findIndex((x) => x.v === p.look[o.key]));
-      const show = () => {
-        const it = o.list[idx()];
-        val.innerHTML = it.color ? `<i class="sw" style="background:${it.color}"></i>` : escapeHtml(it.name);
-      };
-      const step = (d) => {
-        let i = idx();
-        for (let k = 0; k < o.list.length; k++) {
-          i = (i + d + o.list.length) % o.list.length;
-          if (!o.list[i].lock) break;
-        }
-        p.look[o.key] = o.list[i].v;
-        saveProfile(p);
-        show();
-        this.onChange?.();
-      };
-      l.onclick = () => step(-1);
-      r.onclick = () => step(1);
-      show();
-      row.append(l, val, r);
-      const locked = o.list.filter((x) => x.lock);
-      if (locked.length) row.title = "Ещё: " + locked.map((x) => `${x.name} (${x.price}❄ в лавке)`).join(", ");
-      rows.appendChild(row);
-    }
+    for (const o of this.groups()[this.tab]) rows.appendChild(this.optRow(o));
     this.root.appendChild(rows);
-    const rnd = el("button", "btn wide", "Случайный образ");
-    rnd.onclick = () => {
-      const keepPremium = p.look;
-      p.look = { ...randomLook(), boots: keepPremium.boots };
-      saveProfile(p);
-      this.render();
-      this.onChange?.();
+
+    const foot = el("div", "ed-foot");
+    const rnd = el("button", "btn", `${ico("dice")}<span>Випадково</span>`);
+    rnd.onclick = () => { p.look = randomLookKeep(p.look); saveProfile(p); this.render(); this.onChange?.(); };
+    foot.appendChild(rnd);
+    foot.appendChild(el("div", "hint", "Ковпак, ріжки, корона, куртка «Сяйво» і маска продаються в крамницях."));
+    this.root.appendChild(foot);
+    this.updatePlate();
+  }
+
+  optRow(o) {
+    const p = this.profile;
+    const row = el("div", "opt-row");
+    row.appendChild(el("span", "opt-label", o.label));
+    const isColor = o.list.some((x) => x.color);
+    if (isColor) {
+      const sw = el("div", "swatches");
+      for (const it of o.list) {
+        const b = el("button", "sw" + (p.look[o.key] === it.v ? " on" : "") + (it.color ? "" : " none"));
+        if (it.color) b.style.setProperty("--c", it.color);
+        b.title = it.name || "";
+        b.onclick = () => { p.look[o.key] = it.v; sw.querySelectorAll(".sw").forEach((x) => x.classList.remove("on")); b.classList.add("on"); this.changed(); };
+        sw.appendChild(b);
+      }
+      row.appendChild(sw);
+      return row;
+    }
+    const pick = el("div", "picker");
+    const l = el("button", "btn arrow", "&lt;"), r = el("button", "btn arrow", "&gt;");
+    const val = el("span", "opt-val");
+    const idx = () => Math.max(0, o.list.findIndex((x) => x.v === p.look[o.key]));
+    const show = () => { val.textContent = o.list[idx()].name; };
+    const step = (d) => {
+      let i = idx();
+      for (let k = 0; k < o.list.length; k++) {
+        i = (i + d + o.list.length) % o.list.length;
+        if (!o.list[i].lock) break;
+      }
+      p.look[o.key] = o.list[i].v;
+      show();
+      this.changed();
     };
-    this.root.appendChild(rnd);
-    const hint = el("div", "hint", "Особые вещи (колпак, рожки, корона, куртка «Сияние», лыжная маска) продаются в лавках.");
-    this.root.appendChild(hint);
+    l.onclick = () => step(-1);
+    r.onclick = () => step(1);
+    show();
+    pick.append(l, val, r);
+    row.appendChild(pick);
+    const locked = o.list.filter((x) => x.lock);
+    if (locked.length) row.title = "Ще: " + locked.map((x) => `${x.name} (${x.price} сніжинок у крамниці)`).join(", ");
+    return row;
   }
 
   anim() {
@@ -133,13 +263,7 @@ export class CharEditor {
     this._started = true;
     const ctx = this.canvas.getContext("2d");
     ctx.imageSmoothingEnabled = false;
-    const t = performance.now() / 1000;
-    const frame = Math.floor(t * 6) % 4;
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    ctx.fillStyle = "rgba(40,60,110,0.25)";
-    ctx.fillRect(30, 162, 72, 8);
-    const s = getCharSprite(this.profile.look, this.dir, frame);
-    ctx.drawImage(s, 0, 0, s.width * 6, s.height * 6);
+    drawStage(ctx, this.canvas.width, this.canvas.height, performance.now() / 1000, this.profile.look, this.dir, this.walk);
     requestAnimationFrame(() => this.anim());
   }
 }
@@ -149,10 +273,9 @@ export class UI {
   constructor(profile) {
     this.profile = profile;
     this.game = null;
-    this.chat = [];
-    this.showMinimap = true;
     this.modal = null;
     this.hudCache = {};
+    this.baristaOn = false;
     this.root = $("#hud");
     this.toastBox = $("#toasts");
     this.promptEl = $("#prompt");
@@ -161,10 +284,10 @@ export class UI {
 
   attach(game) {
     this.game = game;
-    this.chat = [];
     $("#chat-log").innerHTML = "";
+    this.hudCache = {};
     this.root.classList.remove("hidden");
-    this.addChat({ sys: true, text: `Добро пожаловать в ${MAP_INFO[game.mapId].name}! Enter — чат, /me — действие.` });
+    this.addChat({ sys: true, text: `Ласкаво просимо до ${MAP_INFO[game.mapId].name}! ${IS_TOUCH ? "Кнопка чату — написати" : "Enter — чат"}, /me — дія.` });
     this.onSceneChange(game);
   }
 
@@ -177,50 +300,64 @@ export class UI {
   }
 
   buildHud() {
+    const tb = (act, icon, label, key, extra = "") => `<button class="tool ${extra}" data-act="${act}" title="${label}${key ? " (" + key + ")" : ""}">${ico(icon)}<span>${label}</span>${key && !IS_TOUCH ? `<kbd>${key}</kbd>` : ""}</button>`;
     this.root.innerHTML = `
-      <div class="hud-top-left panel">
-        <div class="row"><b id="hud-map"></b><span id="hud-scene"></span></div>
-        <div class="row"><span id="hud-clock"></span><span id="hud-online"></span></div>
-        <div class="row"><span id="hud-coins"></span></div>
-        <div class="warm"><span>Тепло</span><div class="bar"><i id="hud-warm"></i></div></div>
-        <div id="hud-status" class="status"></div>
+      <div class="hud-tl panel snowcap">
+        <div class="loc"><b id="hud-map"></b><span id="hud-scene"></span></div>
+        <div class="hud-row"><img class="pi" id="hud-sky" alt=""><span id="hud-clock"></span><i class="dot-sep"></i>${ico("people")}<span id="hud-online"></span></div>
+        <div id="hud-status" class="chips"></div>
       </div>
-      <div class="hud-top-right">
-        <button class="btn" data-act="inv" title="Инвентарь (I)">Сумка</button>
-        <button class="btn" data-act="emote" title="Эмоции">Эмоции</button>
-        <button class="btn" data-act="map" title="Мини-карта (M)">Карта</button>
-        <button class="btn hidden" data-act="build" id="btn-build" title="Обустроить дом (B)">Обустроить</button>
-        <button class="btn" data-act="help" title="Управление">?</button>
-        <button class="btn red" data-act="exit" title="В меню">Выход</button>
+      <div class="hud-tr">
+        <button class="wallet-chip" data-act="wallet" title="Гаманець">${ico("wallet")}<span id="hud-coins"></span></button>
+        <div class="toolbar panel">
+          ${tb("inv", "bag", "Рюкзак", "I")}
+          ${tb("map", "map", "Карта", "M")}
+          ${tb("emote", "smile", "Емоції", "")}
+          ${tb("build", "house", "Облаштувати", "B", "hidden")}
+          ${tb("help", "help", "Допомога", "H")}
+          ${tb("exit", "exit", "Вихід", "", "danger")}
+        </div>
       </div>
       <div id="emote-bar" class="panel emote-bar hidden"></div>
-      <div class="chat">
+      <div class="minimap" id="minimap" title="Відкрити карту (M)">
+        <canvas id="mm-cv" width="132" height="132"></canvas>
+        <div class="mm-n">N</div>
+        <div class="mm-name" id="mm-name"></div>
+      </div>
+      <div class="chat" id="chat">
         <div id="chat-log" class="chat-log"></div>
-        <input id="chat-input" maxlength="140" placeholder="Enter — написать в чат..." autocomplete="off">
+        <div class="chat-row">
+          <input id="chat-input" maxlength="140" placeholder="${IS_TOUCH ? "Повідомлення..." : "Enter — написати в чат..."}" autocomplete="off" enterkeyhint="send">
+          <button class="btn small send" id="chat-send">${ico("chat")}</button>
+        </div>
       </div>
       <div id="build-bar" class="panel build-bar hidden"></div>
       <div class="touch hidden" id="touch">
-        <div class="joy" id="joy"><i></i></div>
-        <div class="tbtns">
-          <button class="btn" id="t-e">E</button>
-          <button class="btn" id="t-f">❄</button>
-          <button class="btn" id="t-chat">Чат</button>
+        <div class="joy-zone" id="joy-zone"></div>
+        <div class="joy" id="joy"><i></i><b>БІГ</b></div>
+        <div class="tpad">
+          <button class="tbtn main" id="t-e">${ico("hand")}<span id="t-e-label">Дія</span></button>
+          <button class="tbtn" id="t-f">${ico("snowball")}</button>
+          <button class="tbtn" id="t-chat">${ico("chat")}</button>
+          <button class="tbtn" id="t-emote">${ico("smile")}</button>
         </div>
       </div>`;
     this.root.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => this.action(b.dataset.act)));
+    $("#minimap").onclick = () => this.openMap();
     const inp = $("#chat-input");
+    const send = () => { if (inp.value.trim()) this.game?.sendChat(inp.value); inp.value = ""; inp.blur(); };
     inp.addEventListener("keydown", (e) => {
       e.stopPropagation();
-      if (e.key === "Enter") {
-        if (inp.value.trim()) this.game?.sendChat(inp.value);
-        inp.value = "";
-        inp.blur();
-      } else if (e.key === "Escape") inp.blur();
+      if (e.key === "Enter") send();
+      else if (e.key === "Escape") inp.blur();
     });
+    // отправка по касанию/нажатию без «проваливания» клика на кнопки под строкой чата
+    $("#chat-send").addEventListener("touchstart", (e) => { e.preventDefault(); send(); }, { passive: false });
+    $("#chat-send").addEventListener("mousedown", (e) => { e.preventDefault(); send(); });
     inp.addEventListener("focus", () => { this.root.classList.add("chatting"); this.game?.keys.clear(); });
     inp.addEventListener("blur", () => this.root.classList.remove("chatting"));
     const eb = $("#emote-bar");
-    const em = { heart: "♥", laugh: "XD", wave: "Привет!", star: "★", what: "?", wow: "!", zzz: "zZz", cold: "Брр!" };
+    const em = { heart: "♥", laugh: "XD", wave: "Привіт!", star: "★", what: "?", wow: "!", zzz: "zZz", cold: "Брр!" };
     for (const [k, v] of Object.entries(em)) {
       const b = el("button", "btn small", escapeHtml(v));
       b.onclick = () => { this.game?.sendEmote(k); eb.classList.add("hidden"); };
@@ -229,37 +366,77 @@ export class UI {
     this.setupTouch();
   }
 
+  // ---------- сенсорное управление ----------
   setupTouch() {
-    const touch = "ontouchstart" in window || navigator.maxTouchPoints > 0;
-    if (!touch) return;
+    if (!IS_TOUCH) return;
+    document.body.classList.add("touch-ui");
     $("#touch").classList.remove("hidden");
-    const joy = $("#joy"), knob = joy.querySelector("i");
+    const zone = $("#joy-zone"), joy = $("#joy"), knob = joy.querySelector("i");
     let id = null, cx = 0, cy = 0;
+    const R = () => joy.offsetWidth / 2 - 8;
     const set = (x, y) => {
-      const dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy), m = 40;
+      const dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy), m = R();
       const k = l > m ? m / l : 1;
       knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
-      if (this.game) this.game.touchVec = { x: l > 8 ? (dx * k) / m : 0, y: l > 8 ? (dy * k) / m : 0 };
+      const run = l > m * 1.15;
+      joy.classList.toggle("run", run);
+      if (this.game) {
+        this.game.touchVec = { x: l > 6 ? (dx * k) / m : 0, y: l > 6 ? (dy * k) / m : 0 };
+        this.game.touchRun = run;
+      }
     };
-    joy.addEventListener("touchstart", (e) => { const t = e.changedTouches[0]; id = t.identifier; const r = joy.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; set(t.clientX, t.clientY); e.preventDefault(); }, { passive: false });
-    joy.addEventListener("touchmove", (e) => { for (const t of e.changedTouches) if (t.identifier === id) set(t.clientX, t.clientY); e.preventDefault(); }, { passive: false });
-    const end = () => { id = null; knob.style.transform = ""; if (this.game) this.game.touchVec = { x: 0, y: 0 }; };
-    joy.addEventListener("touchend", end); joy.addEventListener("touchcancel", end);
-    $("#t-e").addEventListener("touchstart", (e) => { e.preventDefault(); if (!this.game) return; if (this.game.cutscene) { this.game.cutscene.t = this.game.cutscene.dur ?? 1e9; return; } this.game.keys.add("e"); this.game.onInteractKey(); }, { passive: false });
-    $("#t-e").addEventListener("touchend", () => this.game?.keys.delete("e"));
-    $("#t-f").addEventListener("touchstart", (e) => { e.preventDefault(); this.game?.throwSnowball(); }, { passive: false });
-    $("#t-chat").onclick = () => $("#chat-input").focus();
+    const start = (e) => {
+      if (id !== null) return;
+      const t = e.changedTouches[0];
+      id = t.identifier;
+      cx = t.clientX; cy = t.clientY;
+      joy.style.left = cx + "px"; joy.style.top = cy + "px";
+      joy.classList.add("active");
+      set(cx, cy);
+      e.preventDefault();
+    };
+    const move = (e) => { for (const t of e.changedTouches) if (t.identifier === id) set(t.clientX, t.clientY); e.preventDefault(); };
+    const end = (e) => {
+      for (const t of e.changedTouches) if (t.identifier === id) {
+        id = null;
+        knob.style.transform = "";
+        joy.classList.remove("active", "run");
+        if (this.game) { this.game.touchVec = { x: 0, y: 0 }; this.game.touchRun = false; }
+      }
+    };
+    zone.addEventListener("touchstart", start, { passive: false });
+    zone.addEventListener("touchmove", move, { passive: false });
+    zone.addEventListener("touchend", end); zone.addEventListener("touchcancel", end);
+    const tap = (elm, down, up) => {
+      elm.addEventListener("touchstart", (e) => { e.preventDefault(); elm.classList.add("press"); down(); }, { passive: false });
+      elm.addEventListener("touchend", (e) => { e.preventDefault(); elm.classList.remove("press"); up?.(); }, { passive: false });
+      elm.addEventListener("touchcancel", () => { elm.classList.remove("press"); up?.(); });
+    };
+    tap($("#t-e"), () => {
+      const g = this.game;
+      if (!g) return;
+      if (g.cutscene) { if (g.cutscene.type !== "fade") g.cutscene.t = g.cutscene.dur ?? 1e9; return; }
+      g.keys.add("e"); g.onInteractKey();
+    }, () => this.game?.keys.delete("e"));
+    tap($("#t-f"), () => this.game?.throwSnowball());
+    // фокус ввода должен происходить прямо в обработчике нажатия, иначе iOS не покажет клавиатуру
+    $("#t-chat").addEventListener("click", () => { this.root.classList.add("chatting"); $("#chat-input").focus(); });
+    $("#t-emote").addEventListener("click", () => $("#emote-bar").classList.toggle("hidden"));
+    // не даём странице масштабироваться жестами
+    document.addEventListener("gesturestart", (e) => e.preventDefault());
+    document.addEventListener("dblclick", (e) => e.preventDefault());
   }
 
   action(a) {
     const g = this.game;
     if (!g) return;
-    if (a === "inv") this.openInventory();
+    if (a === "inv") this.openBag();
+    if (a === "wallet") this.openWallet();
     if (a === "emote") $("#emote-bar").classList.toggle("hidden");
-    if (a === "map") this.showMinimap = !this.showMinimap;
+    if (a === "map") this.openMap();
     if (a === "build") g.toggleBuild();
     if (a === "help") this.openHelp();
-    if (a === "exit") this.confirm("Выйти в меню? Ваш дом станет свободным, но обстановка сохранится и переедет в следующий дом.").then((ok) => ok && this.onExit?.());
+    if (a === "exit") this.confirm("Вийти в меню? Ваш будинок стане вільним, але обстановка збережеться й переїде в наступний будинок.").then((ok) => ok && this.onExit?.());
   }
 
   onGameKey(e, k) {
@@ -276,18 +453,19 @@ export class UI {
       this.action("exit");
       return true;
     }
-    if (k === "i" || k === "ш") { this.openInventory(); return true; }
-    if (k === "m" || k === "ь") { this.showMinimap = !this.showMinimap; return true; }
+    if (k === "i" || k === "ш") { this.openBag(); return true; }
+    if (k === "m" || k === "ь") { this.openMap(); return true; }
     if (k === "b" || k === "и") { this.game.toggleBuild(); return true; }
     if (k === "h" || k === "р") { this.openHelp(); return true; }
+    if (k === "k" || k === "л") { this.openWallet(); return true; }
     return false;
   }
 
   blocksMovement() { return !!this.modal; }
 
   onSceneChange(g) {
-    const btn = $("#btn-build");
-    btn.classList.toggle("hidden", !g.canBuild());
+    $("[data-act=build]").classList.toggle("hidden", !g.canBuild());
+    $("#minimap").classList.toggle("indoor", g.sceneId !== "out");
   }
 
   // ---------- HUD ----------
@@ -300,25 +478,63 @@ export class UI {
       if (e) { if (html) e.innerHTML = v; else e.textContent = v; }
     };
     set("hud-map", MAP_INFO[g.mapId].name);
-    set("hud-scene", g.sceneId === "out" ? "" : " · " + (g.map.name || ""));
+    set("hud-scene", g.sceneId === "out" ? "" : g.map.name || "");
     const h = gameHour();
-    set("hud-clock", (nightness(h) > 0.5 ? "☾ " : "☀ ") + clockText(h));
-    set("hud-online", g.net?.online ? ` · Онлайн: ${g.remotes.size + 1}/${MAX_PLAYERS}` : " · Одиночный режим");
-    set("hud-coins", coinHtml(this.profile.coins), true);
-    const w = Math.round(g.player.warmth);
-    if (c.warm !== w) {
-      c.warm = w;
-      const bar = $("#hud-warm");
-      bar.style.width = w + "%";
-      bar.style.background = w < 25 ? "#5aa8e8" : w < 60 ? "#f0c544" : "#ff8a3c";
-    }
+    const night = nightness(h) > 0.5;
+    if (c.sky !== night) { c.sky = night; $("#hud-sky").src = iconUrl(night ? "moon" : "sun"); }
+    set("hud-clock", clockText(h));
+    set("hud-online", g.net?.online ? `${g.remotes.size + 1}/${MAX_PLAYERS}` : "офлайн");
+    set("hud-coins", String(this.profile.coins));
     const st = [];
-    if (g.time < g.player.speedUntil) st.push("Бодрость " + Math.ceil(g.player.speedUntil - g.time) + "с");
-    if (g.jobs.parcel) st.push("Посылка → дом №" + g.jobs.parcel.num);
-    if (g.jobs.rinkNext >= 0) st.push("Каток: круг " + Math.min(4, g.jobs.rinkCount) + "/4");
-    if (g.jobs.fishing) st.push("Рыбалка...");
-    if (g.myHouse) st.push("Ваш дом: №" + g.myHouse.slice(1));
-    set("hud-status", st.join(" · "));
+    if (g.time < g.player.speedUntil) st.push(["run", "Бадьорість " + Math.ceil(g.player.speedUntil - g.time) + "с"]);
+    if (g.jobs.parcel) st.push(["map", "Посилка → №" + g.jobs.parcel.num]);
+    if (g.jobs.rinkNext >= 0) st.push(["star", "Ковзанка " + Math.min(4, g.jobs.rinkCount) + "/4"]);
+    if (g.jobs.fishing) st.push(["snowball", "Риболовля..."]);
+    if (g.myHouse) st.push(["house", "Ваш будинок №" + g.myHouse.slice(1)]);
+    set("hud-status", st.map(([i, t]) => `<span class="chip">${ico(i)}${escapeHtml(t)}</span>`).join(""), true);
+    // подпись основной сенсорной кнопки
+    if (IS_TOUCH) {
+      const lbl = g.cutscene ? "Далі" : g.current ? shortPrompt(g.promptFor(g.current)) : g.jobs.fishing ? "Підсікти" : "Дія";
+      set("t-e-label", lbl);
+      const has = !!(g.current || g.cutscene || g.jobs.fishing);
+      if (c.tHas !== has) { c.tHas = has; $("#t-e").classList.toggle("ready", has); }
+    }
+    // мини-карта (≈12 раз в секунду)
+    if (g.time - (c.mmT || 0) > 0.08) { c.mmT = g.time; this.drawMinimap(g); }
+    if (this.modal?.live) this.modal.live();
+  }
+
+  drawMinimap(g) {
+    const cv = $("#mm-cv");
+    if (!cv || g.sceneId !== "out") {
+      const n = g.sceneId === "out" ? "" : (g.map.name || "Приміщення");
+      if (this.hudCache.mmName !== n) { this.hudCache.mmName = n; $("#mm-name").textContent = n; }
+      return;
+    }
+    if (this.hudCache.mmName !== "") { this.hudCache.mmName = ""; $("#mm-name").textContent = ""; }
+    const ctx = cv.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    const pm = g.paperMap, s = pm.width / g.outdoor.w;
+    const W = cv.width, H = cv.height;
+    const px = (g.player.x / TILE) * s, py = (g.player.y / TILE) * s;
+    const ox = Math.round(px - W / 2), oy = Math.round(py - H / 2);
+    ctx.fillStyle = "#e6d2a2"; ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(pm, -ox, -oy);
+    const dot = (x, y, col, r = 3) => { ctx.fillStyle = "#2a1608"; ctx.fillRect(x - r - 1, y - r, r * 2 + 2, r * 2); ctx.fillRect(x - r, y - r - 1, r * 2, r * 2 + 2); ctx.fillStyle = col; ctx.fillRect(x - r, y - r, r * 2, r * 2); };
+    for (const r of g.remotes.values()) if (r.sc === "out") dot(Math.round((r.x / TILE) * s - ox), Math.round((r.y / TILE) * s - oy), "#5aa8e8", 2);
+    const parcel = g.jobs.parcel;
+    if (parcel) {
+      let x = (parcel.door.tx + 0.5) * s - ox, y = (parcel.door.ty + 0.5) * s - oy;
+      const a = Math.atan2(y - H / 2, x - W / 2), dd = Math.hypot(x - W / 2, y - H / 2);
+      if (dd > W / 2 - 10) { x = W / 2 + Math.cos(a) * (W / 2 - 10); y = H / 2 + Math.sin(a) * (H / 2 - 10); }
+      dot(Math.round(x), Math.round(y), Math.sin(g.time * 8) > 0 ? "#ffd23c" : "#ff8a3c", 3);
+    }
+    // стрелка-игрок по направлению
+    const d = g.player.dir, cx = W / 2, cy = H / 2;
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate([Math.PI, Math.PI / 2, -Math.PI / 2, 0][d] || 0);
+    ctx.fillStyle = "#2a1608"; ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6, 6); ctx.lineTo(0, 3); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#e0453a"; ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(4, 4); ctx.lineTo(0, 2); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill();
+    ctx.restore();
   }
 
   setPrompt(text, progress) {
@@ -328,12 +544,16 @@ export class UI {
     const e = this.promptEl;
     if (!text) { e.classList.add("hidden"); return; }
     e.classList.remove("hidden");
-    e.innerHTML = escapeHtml(text) + (progress != null ? `<div class="pbar"><i style="width:${Math.round(progress * 100)}%"></i></div>` : "");
+    let html = escapeHtml(text);
+    if (html.startsWith("[E] ")) html = (IS_TOUCH ? ico("hand") : "<kbd>E</kbd>") + "<span>" + html.slice(4) + "</span>";
+    else html = "<span>" + html + "</span>";
+    e.innerHTML = html + (progress != null ? `<div class="pbar"><i style="width:${Math.round(progress * 100)}%"></i></div>` : "");
   }
 
   toast(text, kind) {
-    if (!FLAKE_URL) FLAKE_URL = flakeIcon(2).toDataURL();
-    const t = el("div", "toast " + (kind || ""), escapeHtml(text).replace("❄", `<img class="flake" src="${FLAKE_URL}" alt="">`));
+    const isCoin = kind === "coin" || text.includes("❄");
+    const body = escapeHtml(text).replace(/\s*❄\s*/g, " ");
+    const t = el("div", "toast " + (kind || "") + (isCoin ? " coin" : ""), (isCoin ? ico("coin") : ico("star", "tiny")) + `<span>${body}</span>`);
     this.toastBox.appendChild(t);
     while (this.toastBox.children.length > 4) this.toastBox.firstChild.remove();
     setTimeout(() => t.classList.add("out"), 3200);
@@ -346,11 +566,11 @@ export class UI {
     if (m.sys) line.textContent = m.text;
     else if (m.me) line.textContent = `* ${m.name} ${m.text} *`;
     else {
-      line.innerHTML = `<b>${escapeHtml(m.name)}:</b> `;
-      line.appendChild(document.createTextNode(m.text));
+      const b = el("b", "", escapeHtml(m.name) + ":");
+      b.style.color = m.self ? "#ffd25a" : nameColor(m.name);
+      line.append(b, document.createTextNode(" " + m.text));
       if (m.away) line.classList.add("away");
     }
-    line.dataset.t = Date.now();
     log.appendChild(line);
     while (log.children.length > 80) log.firstChild.remove();
     log.scrollTop = log.scrollHeight;
@@ -361,9 +581,10 @@ export class UI {
   openModal(title, bodyFn, opts = {}) {
     this.closeModal();
     const wrap = el("div", "modal-wrap");
-    const box = el("div", "panel modal " + (opts.cls || ""));
-    const head = el("div", "modal-head", `<b>${escapeHtml(title)}</b>`);
-    const x = el("button", "btn small red", "✕");
+    const box = el("div", (opts.bare ? "modal bare " : "panel snowcap modal ") + (opts.cls || ""));
+    const head = el("div", "modal-head", `${opts.icon ? ico(opts.icon) : ""}<b>${escapeHtml(title)}</b>`);
+    const x = el("button", "btn small red close", "X");
+    x.title = "Закрити (Esc)";
     x.onclick = () => this.closeModal();
     head.appendChild(x);
     const body = el("div", "modal-body");
@@ -371,7 +592,7 @@ export class UI {
     wrap.appendChild(box);
     wrap.addEventListener("mousedown", (e) => { if (e.target === wrap && !opts.sticky) this.closeModal(); });
     document.body.appendChild(wrap);
-    this.modal = { wrap, body, onKey: opts.onKey, onClose: opts.onClose, refresh: () => bodyFn(body) };
+    this.modal = { wrap, box, body, onKey: opts.onKey, onClose: opts.onClose, refresh: () => bodyFn(body) };
     bodyFn(body);
     return this.modal;
   }
@@ -387,179 +608,342 @@ export class UI {
   confirm(text) {
     return new Promise((resolve) => {
       let answered = false;
-      this.openModal("Подтверждение", (b) => {
+      this.openModal("Підтвердження", (b) => {
         b.innerHTML = `<p>${escapeHtml(text)}</p>`;
         const row = el("div", "row-btns");
-        const yes = el("button", "btn green", "Да"), no = el("button", "btn", "Нет");
+        const yes = el("button", "btn green", "Так"), no = el("button", "btn", "Ні");
         yes.onclick = () => { answered = true; this.closeModal(); resolve(true); };
         no.onclick = () => { answered = true; this.closeModal(); resolve(false); };
         row.append(yes, no);
         b.appendChild(row);
-      }, { onClose: () => { if (!answered) resolve(false); }, onKey: (k) => { if (k === "enter") { answered = true; this.closeModal(); resolve(true); return true; } return false; } });
+      }, { cls: "small-modal", onClose: () => { if (!answered) resolve(false); }, onKey: (k) => { if (k === "enter") { answered = true; this.closeModal(); resolve(true); return true; } return false; } });
     });
   }
 
   openHelp() {
-    this.openModal("Управление", (b) => {
+    const k = (s) => `<kbd>${s}</kbd>`;
+    this.openModal("Як грати", (b) => {
       b.innerHTML = `
         <div class="help">
-          <p><b>WASD / стрелки</b> — ходить, <b>Shift</b> — бежать</p>
-          <p><b>E</b> — взаимодействие (двери, лавки, работа, сесть)</p>
-          <p><b>F</b> или <b>Shift+клик</b> — бросить снежок</p>
-          <p><b>Enter</b> — чат, <b>/me текст</b> — RP-действие</p>
-          <p><b>I</b> — сумка, <b>M</b> — карта, <b>B</b> — обустроить свой дом</p>
-          <p><b>Esc</b> — закрыть окно / выйти</p>
+          <div class="help-grid">
+            <div class="help-card"><h4>${ico("run")} Рух</h4>
+              <p>${k("W")}${k("A")}${k("S")}${k("D")} або стрілки — ходити</p><p>${k("Shift")} — бігти</p>
+              <p class="touch-only">Телефон: ведіть пальцем у лівій частині екрана, далі від центру — біг</p></div>
+            <div class="help-card"><h4>${ico("hand")} Дії</h4>
+              <p>${k("E")} — двері, крамниці, робота, сісти</p><p>${k("F")} або ${k("Shift")}+клік — сніжка</p>
+              <p class="touch-only">Телефон: велика кнопка праворуч (долоня)</p></div>
+            <div class="help-card"><h4>${ico("chat")} Спілкування</h4>
+              <p>${k("Enter")} — чат</p><p><b>/me текст</b> — RP-дія</p></div>
+            <div class="help-card"><h4>${ico("bag")} Вікна</h4>
+              <p>${k("I")} рюкзак · ${k("K")} гаманець</p><p>${k("M")} карта · ${k("B")} облаштувати будинок</p><p>${k("Esc")} — закрити</p></div>
+          </div>
           <hr>
-          <p><b>Заработок ❄:</b> круги на катке (Aurora), смена бариста в любом кафе, уборка снега (Amela), доставка посылок, рыбалка и кормление оленей (Winterfell).</p>
-          <p><b>Тепло:</b> на улице вы мёрзнете (ночью быстрее). Грейтесь в домах, у костров и каминов, пейте горячее.</p>
-          <p><b>Дома:</b> подойдите к свободному дому и нажмите E, чтобы заселиться. Внутри нажмите B. Когда вы уходите из игры, дом освобождается, а ваша обстановка переедет в следующий дом.</p>
+          <p>${ico("coin")} <b>Заробіток:</b> кола на ковзанці (Aurora), зміна бариста в будь-якому кафе, прибирання снігу (Amela), доставка посилок, риболовля й годування оленів (Winterfell). Поки працюєте, над вами світиться табличка професії.</p>
+          <p>${ico("house")} <b>Будинки:</b> підійдіть до вільного будинку й натисніть E. Усередині — «Облаштувати». Коли ви виходите з гри, будинок звільняється, а ваша обстановка переїде в наступний.</p>
         </div>`;
-    });
+    }, { icon: "help", cls: "help-modal" });
   }
 
-  // ---------- инвентарь ----------
-  openInventory() {
-    const g = this.game, p = this.profile;
-    this.openModal("Сумка", (b) => {
-      b.innerHTML = "";
-      b.appendChild(el("div", "coins-line", "Монеты: " + coinHtml(p.coins)));
-      const items = Object.entries(p.inv).filter(([id, n]) => n > 0 && ITEMS[id]);
-      const sec = el("div", "grid");
-      if (!items.length) sec.appendChild(el("div", "hint", "Пусто. Загляните в кафе!"));
-      for (const [id, n] of items) {
-        const it = ITEMS[id];
-        const card = el("div", "card", `${iconImg(id)}<div><b>${escapeHtml(it.name)}</b> ×${n}<div class="hint">${escapeHtml(it.desc)}</div></div>`);
-        if (it.warmth) {
-          const use = el("button", "btn small green", "Выпить/съесть");
-          use.onclick = () => { g.useItem(id); this.modal.refresh(); };
-          card.appendChild(use);
-        }
-        sec.appendChild(card);
+  // ---------- гаманець ----------
+  openWallet() {
+    const p = this.profile, g = this.game;
+    this.openModal("Гаманець", (b) => {
+      const pile = Math.min(28, Math.max(1, Math.ceil(Math.sqrt(p.coins) * 1.6)));
+      const coins = [];
+      for (let i = 0; i < pile; i++) {
+        const x = 6 + (hh(i, 3) % 80), y = 18 + Math.floor(i / 6) * 7 + (hh(i, 9) % 5);
+        coins.push(`<img class="pc" src="${iconUrl("coin")}" style="left:${x}%;bottom:${y}px;transform:rotate(${(hh(i, 5) % 30) - 15}deg)" alt="">`);
       }
-      b.appendChild(el("h4", "", "Еда и вещи"));
-      b.appendChild(sec);
-      b.appendChild(el("h4", "", "Мебель (ставится в своём доме, клавиша B)"));
-      const fg = el("div", "grid furn-grid");
-      const fs = Object.entries(p.furn).filter(([id, n]) => n > 0 && FURN[id]);
-      if (!fs.length) fg.appendChild(el("div", "hint", "Вся мебель расставлена или её нет."));
-      for (const [id, n] of fs) fg.appendChild(el("div", "card small", `${furnImg(id)}<div>${escapeHtml(FURN[id].name)} ×${n}</div>`));
-      b.appendChild(fg);
-      const s = p.stats;
-      b.appendChild(el("div", "hint stats", `Кругов на катке: ${s.laps} · Рыбы: ${s.fish} · Посылок: ${s.deliveries} · Кружек: ${s.cups} · Сугробов: ${s.shoveled}`));
-      const wardrobe = el("button", "btn wide", "Гардероб — сменить образ");
-      wardrobe.onclick = () => this.openWardrobe();
-      b.appendChild(wardrobe);
-    }, { onKey: (k) => { if (k === "i" || k === "ш") { this.closeModal(); return true; } return false; } });
+      const hist = (p.history || []).slice(-9).reverse();
+      const since = p.since ? new Date(p.since).toLocaleDateString("uk-UA") : "—";
+      b.innerHTML = `
+        <div class="wallet-open">
+          <div class="w-half w-left">
+            <div class="slot-row"><span class="slot-tab"></span><span class="slot-tab"></span></div>
+            <div class="id-card">
+              <div class="id-head">КАРТКА МЕШКАНЦЯ</div>
+              <div class="id-body">
+                <img class="id-photo" src="${portrait(p.look)}" alt="">
+                <div class="id-info">
+                  <b>${escapeHtml(p.name || "Мандрівник")}</b>
+                  <span>${gw("Мешканець", "Мешканка", p.look)} ${g ? escapeHtml(MAP_INFO[g.mapId].name) : ""}</span>
+                  <span>Будинок: ${g?.myHouse ? "№" + g.myHouse.slice(1) : "поки немає"}</span>
+                  <span>З нами з ${since}</span>
+                </div>
+              </div>
+              <div class="id-strip"></div>
+            </div>
+            <div class="club-card"><span>${ico("star")} Клубна картка «Сніжинка»</span><small>Кіл на ковзанці: ${p.stats.laps} · Горнят: ${p.stats.cups}</small></div>
+          </div>
+          <div class="w-fold"></div>
+          <div class="w-half w-right">
+            <div class="coin-pocket">
+              <div class="pile">${coins.join("")}</div>
+              <div class="sum">${coinHtml(p.coins, "big")}<small>сніжинок</small></div>
+            </div>
+            <div class="receipt">
+              <div class="r-head">ЧЕК · ОСТАННІ ОПЕРАЦІЇ</div>
+              ${hist.length ? hist.map((h) => `<div class="r-line ${h.n > 0 ? "plus" : "minus"}"><span>${escapeHtml(h.note)}</span><b>${h.n > 0 ? "+" : ""}${h.n}</b></div>`).join("") : `<div class="r-line"><span>Поки порожньо — попрацюйте!</span></div>`}
+              <div class="r-total"><span>Зароблено</span><b>+${p.earned || 0}</b></div>
+              <div class="r-total"><span>Витрачено</span><b>-${p.spent || 0}</b></div>
+            </div>
+          </div>
+        </div>`;
+    }, { icon: "wallet", cls: "wallet-modal", bare: true, onKey: (k) => { if (k === "k" || k === "л") { this.closeModal(); return true; } return false; } });
   }
 
-  openWardrobe() {
-    this.openModal("Гардероб", (b) => {
+  // ---------- рюкзак ----------
+  openBag() {
+    const g = this.game, p = this.profile;
+    let pocket = this._pocket || "food", sel = null;
+    this.openModal("Рюкзак", (b) => {
       b.innerHTML = "";
-      const box = el("div", "editor");
-      b.appendChild(box);
-      new CharEditor(box, this.profile, () => this.lookChanged());
-    }, { cls: "wardrobe" });
+      const bag = el("div", "bag");
+      bag.innerHTML = `<div class="bag-flap"><div class="strap l"></div><div class="strap r"></div><div class="buckle"></div></div>`;
+      const body = el("div", "bag-body");
+      const tabs = el("div", "pocket-tabs");
+      const pockets = [["food", "Їжа й напої"], ["gear", "Речі"], ["catch", "Улов"], ["furn", "Меблі"], ["clothes", "Гардероб"]];
+      for (const [k, n] of pockets) {
+        const t = el("button", "ptab" + (pocket === k ? " on" : ""), n);
+        t.onclick = () => { pocket = this._pocket = k; sel = null; this.modal.refresh(); };
+        tabs.appendChild(t);
+      }
+      body.appendChild(tabs);
+      let entries = [];
+      if (pocket === "food") entries = Object.entries(p.inv).filter(([id, n]) => n > 0 && ITEMS[id]?.food).map(([id, n]) => ({ id, n, img: iconImg(id), name: ITEMS[id].name, desc: ITEMS[id].desc, use: true }));
+      if (pocket === "catch") entries = Object.entries(p.inv).filter(([id, n]) => n > 0 && ITEMS[id] && !ITEMS[id].food && !ITEMS[id].gear).map(([id, n]) => ({ id, n, img: iconImg(id), name: ITEMS[id].name, desc: `${ITEMS[id].desc}. Ціна: ${ITEMS[id].sell} за штуку` }));
+      if (pocket === "gear") entries = GEAR.filter((id) => p.inv[id] > 0).map((id) => ({ id, n: p.inv[id], img: iconImg(id), name: ITEMS[id].name, desc: ITEMS[id].desc, gear: ITEMS[id].gear }));
+      if (pocket === "furn") entries = Object.entries(p.furn).filter(([id, n]) => n > 0 && FURN[id]).map(([id, n]) => ({ id, n, img: furnImg(id), name: FURN[id].name, desc: "Ставиться у своєму будинку: «Облаштувати» (B)" }));
+      if (pocket === "clothes") {
+        body.appendChild(el("div", "hint", "Змініть образ — зміни одразу побачать усі гравці."));
+        const box = el("div", "editor in-bag");
+        body.appendChild(box);
+        new CharEditor(box, p, () => this.lookChanged());
+        bag.appendChild(body);
+        b.appendChild(bag);
+        return;
+      }
+      const slots = el("div", "slots");
+      const N = Math.max(12, Math.ceil(entries.length / 6) * 6);
+      for (let i = 0; i < N; i++) {
+        const it = entries[i];
+        const s = el("button", "slot" + (it ? "" : " empty") + (it && sel === it.id ? " sel" : ""), it ? `${it.img}<i>${it.n}</i>` : "");
+        if (it) s.onclick = () => { sel = sel === it.id ? null : it.id; this.modal.refresh(); };
+        slots.appendChild(s);
+      }
+      body.appendChild(slots);
+      const it = entries.find((e) => e.id === sel);
+      const det = el("div", "bag-detail");
+      if (it) {
+        det.innerHTML = `<div class="big">${it.img}</div><div class="txt"><b>${escapeHtml(it.name)} ×${it.n}</b><span>${escapeHtml(it.desc)}</span></div>`;
+        if (it.use) {
+          const use = el("button", "btn green", "Випити / з'їсти");
+          use.onclick = () => { g.useItem(it.id); if (!(p.inv[it.id] > 0)) sel = null; this.modal.refresh(); };
+          det.appendChild(use);
+        }
+        if (it.gear && it.gear !== "passive" && g) {
+          const lbl = it.gear === "hold" ? (g.player.held === it.id ? "Сховати" : "Взяти в руки") : it.gear === "spark" ? "Запалити" : "Зробити фото";
+          const use = el("button", "btn green", lbl);
+          use.onclick = () => { if (it.gear === "photo") this.closeModal(); g.useGear(it.id); if (this.modal) { if (!(p.inv[it.id] > 0)) sel = null; this.modal.refresh(); } };
+          det.appendChild(use);
+        }
+      } else det.innerHTML = `<div class="txt"><span>${entries.length ? "Оберіть предмет у кишеньці." : pocket === "food" ? "Порожньо. Зазирніть у кафе!" : pocket === "gear" ? "Речей поки немає — купіть у крамниці (ліхтарик, гітара, ковзани...)" : pocket === "catch" ? "Улову немає — порибальте у Winterfell." : "Усі меблі розставлено або їх немає. Купіть у крамниці."}</span></div>`;
+      body.appendChild(det);
+      bag.appendChild(body);
+      const s = p.stats;
+      bag.appendChild(el("div", "bag-pocket", `<span>${ico("star")} Кіл: ${s.laps}</span><span>Риби: ${s.fish}</span><span>Посилок: ${s.deliveries}</span><span>Горнят: ${s.cups}</span><span>Заметів: ${s.shoveled}</span>`));
+      b.appendChild(bag);
+    }, { icon: "bag", cls: "bag-modal", bare: true, onKey: (k) => { if (k === "i" || k === "ш") { this.closeModal(); return true; } return false; } });
   }
+
+  openInventory() { this.openBag(); }
+  openWardrobe() { this._pocket = "clothes"; this.openBag(); }
 
   lookChanged() {
     const g = this.game;
     if (g?.net?.online) {
       clearTimeout(this._lookT);
-      this._lookT = setTimeout(() => g.net.send({ t: "look", look: this.profile.look, name: this.profile.name || "Путник" }), 300);
+      this._lookT = setTimeout(() => g.net.send({ t: "look", look: this.profile.look, name: this.profile.name || "Мандрівник" }), 300);
     }
+  }
+
+  // ---------- карта ----------
+  openMap() {
+    const g = this.game;
+    if (!g) return;
+    const map = g.outdoor, pm = g.paperMap, s = pm.width / map.w;
+    const vw = Math.min(innerWidth * 0.92, 1100) - 40, vh = innerHeight * 0.78 - 110;
+    const k = Math.max(2, Math.min(4, Math.floor(Math.min(vw / pm.width, vh / pm.height) * 2) / 2));
+    const W = pm.width * k, H = pm.height * k;
+    const T2 = (x) => (x / TILE) * s * k;
+    let markers = null;
+    this.openModal("Карта", (b) => {
+      // рваные края
+      const pts = [];
+      const jag = (i, n) => 1.2 + (hh(i, n) % 10) / 10;
+      for (let i = 0; i <= 20; i++) pts.push(`${i * 5}% ${jag(i, 1)}%`);
+      for (let i = 0; i <= 20; i++) pts.push(`${100 - jag(i, 2)}% ${i * 5}%`);
+      for (let i = 20; i >= 0; i--) pts.push(`${i * 5}% ${100 - jag(i, 3)}%`);
+      for (let i = 20; i >= 0; i--) pts.push(`${jag(i, 4)}% ${i * 5}%`);
+      const labels = map.labels.map((l) => `<div class="pm-label" style="left:${T2(l.x + 8)}px;top:${T2(l.y) - 4}px">${escapeHtml(l.text)}</div>`).join("");
+      const houses = map.houses.map((h) => {
+        const own = g.houses.get(h.id);
+        const mine = h.id === g.myHouse;
+        const cls = mine ? "mine" : own ? "busy" : "free";
+        const tip = mine ? "Ваш будинок" : own ? `Зайнятий: ${own.name}` : "Вільний";
+        return `<div class="pm-house ${cls}" title="Будинок №${h.num} — ${escapeHtml(tip)}" style="left:${T2(h.door.tx * TILE + 8)}px;top:${T2(h.door.ty * TILE)}px">${mine ? ico("star") : h.num}</div>`;
+      }).join("");
+      b.innerHTML = `
+        <div class="paper-map">
+          <div class="pm-ribbon"><span>${escapeHtml(MAP_INFO[g.mapId].name)}</span>${MAP_INFO[g.mapId].sub ? `<small>${escapeHtml(MAP_INFO[g.mapId].sub)}</small>` : ""}</div>
+          <div class="pm-sheet" style="clip-path:polygon(${pts.join(",")})">
+            <div class="pm-scroll">
+              <div class="pm-inner" style="width:${W}px;height:${H}px">
+                <img class="pm-img" src="${pm.toDataURL()}" style="width:${W}px;height:${H}px" alt="">
+                ${labels}${houses}
+                <div class="pm-marks"></div>
+              </div>
+            </div>
+            <div class="pm-folds"></div>
+            <div class="pm-compass"><b>N</b><i></i></div>
+          </div>
+          <div class="pm-legend">
+            <span><i class="lg house"></i>Будинок</span><span><i class="lg free"></i>Вільний</span><span><i class="lg cafe"></i>Кафе</span>
+            <span><i class="lg shop"></i>Крамниця</span><span><i class="lg post"></i>Пошта</span><span><i class="lg ice"></i>Лід, вода</span>
+            <span><i class="lg me"></i>Ви</span><span><i class="lg other"></i>Гравці</span>
+          </div>
+        </div>`;
+      markers = b.querySelector(".pm-marks");
+      const scroller = b.querySelector(".pm-scroll");
+      requestAnimationFrame(() => {
+        scroller.scrollLeft = T2(g.sceneId === "out" ? g.player.x : map.spawn.x) - scroller.clientWidth / 2;
+        scroller.scrollTop = T2(g.sceneId === "out" ? g.player.y : map.spawn.y) - scroller.clientHeight / 2;
+      });
+    }, { icon: "map", cls: "map-modal", bare: true, onKey: (kk) => { if (kk === "m" || kk === "ь") { this.closeModal(); return true; } return false; } });
+    const live = () => {
+      if (!markers) return;
+      let html = "";
+      for (const r of g.remotes.values()) if (r.sc === "out") html += `<div class="pm-other" style="left:${T2(r.x)}px;top:${T2(r.y)}px"><span>${escapeHtml(r.name)}</span></div>`;
+      if (g.jobs.parcel) html += `<div class="pm-goal" style="left:${T2(g.jobs.parcel.door.tx * TILE + 8)}px;top:${T2(g.jobs.parcel.door.ty * TILE)}px"></div>`;
+      const meX = g.sceneId === "out" ? g.player.x : null;
+      if (meX != null) html += `<div class="pm-me" style="left:${T2(g.player.x)}px;top:${T2(g.player.y)}px"><img src="${iconUrl("pin")}" alt=""><span>Ви тут</span></div>`;
+      if (markers._h !== html) { markers._h = html; markers.innerHTML = html; }
+    };
+    this.modal.live = () => { if ((this._liveT = (this._liveT || 0) + 1) % 6 === 0) live(); };
+    live();
   }
 
   // ---------- магазины ----------
   openShop(kind, placeName) {
     const g = this.game, p = this.profile;
-    const buy = (price, fn) => {
-      if (p.coins < price) { this.toast("Не хватает монет ❄. Поработайте!"); return; }
-      addCoins(p, -price);
+    const buy = (price, note, fn) => {
+      if (p.coins < price) { this.toast("Бракує сніжинок. Попрацюйте!"); return; }
+      addCoins(p, -price, note);
       fn();
       this.modal?.refresh();
     };
+    const head = () => el("div", "shop-head", `<span>Ваш гаманець:</span>${coinHtml(p.coins, "big")}`);
     if (kind === "cafe") {
       this.openModal(placeName || "Кафе", (b) => {
         b.innerHTML = "";
-        b.appendChild(el("div", "coins-line", "Ваши монеты: " + coinHtml(p.coins)));
-        const grid = el("div", "grid");
-        for (const id of [...DRINKS, "cookie", "bun"]) {
+        b.appendChild(head());
+        b.appendChild(el("div", "menu-title", "— МЕНЮ —"));
+        b.appendChild(el("h4", "", "Напої"));
+        const list = (ids) => {
+        const grid = el("div", "grid shop-grid");
+        for (const id of ids) {
           const it = ITEMS[id];
           const card = el("div", "card", `${iconImg(id)}<div><b>${escapeHtml(it.name)}</b><div class="hint">${escapeHtml(it.desc)}</div></div>`);
+          const btns = el("div", "card-btns");
           const bb = el("button", "btn small green", coinHtml(it.price));
-          bb.onclick = () => buy(it.price, () => { invAdd(p, id, 1); this.toast(`Куплено: ${it.name}. Используйте из сумки (I)`); });
-          const now = el("button", "btn small", "Сразу");
-          now.title = "Купить и сразу выпить/съесть";
-          now.onclick = () => buy(it.price, () => { invAdd(p, id, 1); g.useItem(id); });
-          card.append(bb, now);
+          bb.title = "Купити в рюкзак";
+          bb.onclick = () => buy(it.price, it.name, () => { invAdd(p, id, 1); this.toast(`Куплено: ${it.name}. Лежить у рюкзаку`); });
+          const now = el("button", "btn small", "Одразу");
+          now.title = "Купити й одразу випити/з'їсти";
+          now.onclick = () => buy(it.price, it.name, () => { invAdd(p, id, 1); g.useItem(id); });
+          btns.append(bb, now);
+          card.appendChild(btns);
           grid.appendChild(card);
         }
         b.appendChild(grid);
+        };
+        list(DRINKS);
+        b.appendChild(el("h4", "", "Їжа та випічка"));
+        list(FOODS);
         const fish = (p.inv.fish || 0), gold = (p.inv.goldfish || 0);
         if (fish || gold) {
-          b.appendChild(el("h4", "", "Продать улов"));
+          b.appendChild(el("h4", "", "Продати улов"));
           const row = el("div", "row-btns");
-          if (fish) { const s = el("button", "btn", `Рыба ×${fish} → ${coinHtml(fish * ITEMS.fish.sell)}`); s.onclick = () => { invAdd(p, "fish", -fish); g.earn(fish * ITEMS.fish.sell, "улов продан"); this.modal.refresh(); }; row.appendChild(s); }
-          if (gold) { const s = el("button", "btn", `Золотая ×${gold} → ${coinHtml(gold * ITEMS.goldfish.sell)}`); s.onclick = () => { invAdd(p, "goldfish", -gold); g.earn(gold * ITEMS.goldfish.sell, "золотая рыбка продана"); this.modal.refresh(); }; row.appendChild(s); }
+          if (fish) { const s = el("button", "btn", `Риба ×${fish} → ${coinHtml(fish * ITEMS.fish.sell)}`); s.onclick = () => { invAdd(p, "fish", -fish); g.earn(fish * ITEMS.fish.sell, "улов продано"); this.modal.refresh(); }; row.appendChild(s); }
+          if (gold) { const s = el("button", "btn", `Золота ×${gold} → ${coinHtml(gold * ITEMS.goldfish.sell)}`); s.onclick = () => { invAdd(p, "goldfish", -gold); g.earn(gold * ITEMS.goldfish.sell, "золоту рибку продано"); this.modal.refresh(); }; row.appendChild(s); }
           b.appendChild(row);
         }
-        b.appendChild(el("div", "hint", "Хотите подзаработать? Встаньте за кофемашину за стойкой."));
-      });
+        b.appendChild(el("div", "hint", "Хочете підзаробити? Станьте до кавомашини за стійкою."));
+      }, { icon: "coin", cls: "shop-modal" });
       return;
     }
-    // лавка: одежда и мебель
     let tab = this._shopTab || "clothes";
-    this.openModal(placeName || "Лавка", (b) => {
+    this.openModal(placeName || "Крамниця", (b) => {
       b.innerHTML = "";
-      b.appendChild(el("div", "coins-line", "Ваши монеты: " + coinHtml(p.coins)));
+      b.appendChild(head());
       const tabs = el("div", "tabs");
-      for (const [k, n] of [["clothes", "Одежда"], ["furn", "Мебель"]]) {
-        const t = el("button", "btn small" + (tab === k ? " active" : ""), n);
+      for (const [k, n] of [["clothes", "Одяг"], ["gear", "Речі"], ["furn", "Меблі"]]) {
+        const t = el("button", "tab" + (tab === k ? " on" : ""), n);
         t.onclick = () => { tab = this._shopTab = k; this.modal.refresh(); };
         tabs.appendChild(t);
       }
       b.appendChild(tabs);
-      const grid = el("div", "grid");
+      const grid = el("div", "grid shop-grid");
       if (tab === "clothes") {
         const prem = [...HATS.filter((h) => h.price).map((h) => ({ ...h, key: "hat" })), ...COATS.filter((h) => h.price).map((h) => ({ ...h, key: "coat" })), ...GLASSES.filter((h) => h.price).map((h) => ({ ...h, key: "glasses" }))];
         for (const it of prem) {
           const owned = p.owned.includes(it.id);
           const look = { ...p.look, [it.key]: it.id };
-          const spr = getCharSprite(look, 0, 0);
-          const [c, ctx] = makeCanvas(spr.width * 2, spr.height * 2);
-          ctx.drawImage(spr, 0, 0, spr.width * 2, spr.height * 2);
-          const card = el("div", "card", `<img class="icon" src="${c.toDataURL()}"><div><b>${escapeHtml(it.name)}</b></div>`);
+          const card = el("div", "card", `<img class="icon" src="${portrait(look, 2)}"><div><b>${escapeHtml(it.name)}</b></div>`);
           if (!owned) {
             const bb = el("button", "btn small green", coinHtml(it.price));
-            bb.onclick = () => buy(it.price, () => { p.owned.push(it.id); p.look[it.key] = it.id; saveProfile(p); this.lookChanged(); this.toast(`${it.name} — теперь ваше и уже надето!`); });
+            bb.onclick = () => buy(it.price, it.name, () => { p.owned.push(it.id); p.look[it.key] = it.id; saveProfile(p); this.lookChanged(); this.toast(`${it.name} — тепер ваше й уже вдягнене!`); });
             card.appendChild(bb);
           } else {
-            const wear = el("button", "btn small", p.look[it.key] === it.id ? "Надето" : "Надеть");
+            const wear = el("button", "btn small", p.look[it.key] === it.id ? "Вдягнено" : "Вдягти");
             wear.onclick = () => { p.look[it.key] = it.id; saveProfile(p); this.lookChanged(); this.modal.refresh(); };
             card.appendChild(wear);
+          }
+          grid.appendChild(card);
+        }
+      } else if (tab === "gear") {
+        for (const id of GEAR) {
+          const it = ITEMS[id], n = p.inv[id] || 0, once = it.gear !== "spark";
+          const card = el("div", "card", `${iconImg(id)}<div><b>${escapeHtml(it.name)}</b><div class="hint">${escapeHtml(it.desc)}</div></div>`);
+          if (once && n > 0) card.appendChild(el("span", "owned-tag", "Є у вас"));
+          else {
+            const bb = el("button", "btn small green", coinHtml(it.price));
+            bb.onclick = () => buy(it.price, it.name, () => { invAdd(p, id, 1); this.toast(`${it.name} — у рюкзаку (кишеня «Речі»)`); });
+            card.appendChild(bb);
           }
           grid.appendChild(card);
         }
       } else {
         for (const [id, f] of Object.entries(FURN)) {
           const n = p.furn[id] || 0;
-          const card = el("div", "card", `${furnImg(id)}<div><b>${escapeHtml(f.name)}</b><div class="hint">в сумке: ${n}</div></div>`);
+          const card = el("div", "card", `${furnImg(id)}<div><b>${escapeHtml(f.name)}</b><div class="hint">у рюкзаку: ${n}</div></div>`);
           const bb = el("button", "btn small green", coinHtml(f.price));
-          bb.onclick = () => buy(f.price, () => { furnAdd(p, id, 1); this.toast(`${f.name} — в сумке. Поставьте у себя дома (B)`); });
+          bb.onclick = () => buy(f.price, f.name, () => { furnAdd(p, id, 1); this.toast(`${f.name} — у рюкзаку. Поставте у себе вдома (B)`); });
           card.appendChild(bb);
           grid.appendChild(card);
         }
       }
       b.appendChild(grid);
-    });
+    }, { icon: "coin", cls: "shop-modal" });
   }
 
   // ---------- мини-игра бариста ----------
   openBarista() {
     const g = this.game;
-    const names = ["Лиза", "Олаф", "Айна", "Тимо", "Сану", "Ники", "Эльза", "Пекка", "Ханна", "Вилле"];
+    const names = ["Ліза", "Олаф", "Айна", "Тімо", "Сану", "Нікі", "Ельза", "Пекка", "Ганна", "Вілле"];
     const st = { i: 0, total: 8, ok: 0, earned: 0, order: null, t: 0, limit: 4, done: false };
     let raf = 0;
+    this.baristaOn = true;
     const next = () => {
       if (st.i >= st.total) { finish(); return; }
       st.order = { who: names[Math.floor(Math.random() * names.length)], want: DRINKS[Math.floor(Math.random() * DRINKS.length)] };
@@ -578,6 +962,7 @@ export class UI {
     };
     const finish = () => {
       st.done = true;
+      this.baristaOn = false;
       if (st.ok === st.total) st.earned += 6;
       cancelAnimationFrame(raf);
       this.modal?.refresh();
@@ -594,19 +979,19 @@ export class UI {
       }
       raf = requestAnimationFrame(loop);
     };
-    this.openModal("Смена бариста", (b) => {
+    this.openModal("Зміна бариста", (b) => {
       b.innerHTML = "";
       if (st.done) {
-        b.innerHTML = `<p>Смена окончена! Верных заказов: <b>${st.ok}/${st.total}</b>${st.ok === st.total ? " — идеально, бонус +6!" : ""}</p><p>Заработано: ${coinHtml(st.earned)}</p>`;
-        const again = el("button", "btn green", "Ещё смену");
+        b.innerHTML = `<p>Зміну завершено! Правильних замовлень: <b>${st.ok}/${st.total}</b>${st.ok === st.total ? " — ідеально, бонус +6!" : ""}</p><p>Зароблено: ${coinHtml(st.earned, "big")}</p>`;
+        const again = el("button", "btn green", "Ще зміну");
         again.onclick = () => { this.closeModal(); this.openBarista(); };
         b.appendChild(again);
         return;
       }
-      b.appendChild(el("div", "hint", `Заказ ${st.i}/${st.total} · Верно: ${st.ok} · Нажимайте 1–4 или кнопки`));
+      b.appendChild(el("div", "hint", `Замовлення ${st.i}/${st.total} · Правильно: ${st.ok} · ${IS_TOUCH ? "Натискайте кнопки" : "Натискайте 1–4 або кнопки"}`));
       const card = el("div", "order " + (this.flash || ""));
       this.flash = "";
-      if (st.order) card.innerHTML = `<div>${escapeHtml(st.order.who)} просит:</div><div class="want">${iconImg(st.order.want)} <b>${escapeHtml(ITEMS[st.order.want].name)}</b></div><div class="timer"><i></i></div>`;
+      if (st.order) card.innerHTML = `<div>${escapeHtml(st.order.who)} просить:</div><div class="want">${iconImg(st.order.want)} <b>${escapeHtml(ITEMS[st.order.want].name)}</b></div><div class="timer"><i></i></div>`;
       else card.innerHTML = "<div>...</div>";
       b.appendChild(card);
       const row = el("div", "row-btns drinks");
@@ -618,9 +1003,10 @@ export class UI {
       b.appendChild(row);
     }, {
       sticky: true,
+      icon: "coin",
       cls: "barista",
       onKey: (k) => { const i = "1234".indexOf(k); if (i >= 0) { answer(DRINKS[i]); return true; } return false; },
-      onClose: () => { cancelAnimationFrame(raf); if (!st.done && st.earned) { st.done = true; g.baristaReward(st.earned); } },
+      onClose: () => { this.baristaOn = false; cancelAnimationFrame(raf); if (!st.done && st.earned) { st.done = true; g.baristaReward(st.earned); } },
     });
     setTimeout(next, 400);
     raf = requestAnimationFrame(loop);
@@ -630,18 +1016,22 @@ export class UI {
   showBuild(on, g) {
     const bar = $("#build-bar");
     bar.classList.toggle("hidden", !on);
+    document.body.classList.toggle("building", !!on);
     if (!on) return;
     const p = this.profile;
     bar.innerHTML = "";
-    const head = el("div", "build-head", `<b>Обустройство дома</b><span class="hint">ЛКМ — поставить/взять · ПКМ — убрать в сумку · R — цвет</span>`);
+    const head = el("div", "build-head", `${ico("house")}<b>Облаштування</b><span class="hint">${IS_TOUCH ? "Торкніться підлоги — поставити, речі — взяти" : "ЛКМ — поставити/взяти · ПКМ — прибрати в рюкзак · R — колір"}</span>`);
+    const rot = el("button", "btn small", "Колір");
+    rot.title = "Змінити варіант (R)";
+    rot.onclick = () => g.cycleVariant();
     const done = el("button", "btn small green", "Готово");
     done.onclick = () => g.toggleBuild(false);
-    head.appendChild(done);
+    head.append(rot, done);
     bar.appendChild(head);
     const list = el("div", "build-list");
     for (const [id, f] of Object.entries(FURN)) {
       const n = p.furn[id] || 0;
-      const it = el("div", "build-item" + (g.build?.sel === id ? " sel" : "") + (n ? "" : " empty"), `${furnImg(id, g.build?.sel === id ? g.build.v % (f.v || 1) : 0)}<span>${escapeHtml(f.name)}</span><small>${n ? "×" + n : "нет"}</small>`);
+      const it = el("div", "build-item" + (g.build?.sel === id ? " sel" : "") + (n ? "" : " empty"), `${furnImg(id, g.build?.sel === id ? g.build.v % (f.v || 1) : 0)}<span>${escapeHtml(f.name)}</span><small>${n ? "×" + n : "немає"}</small>`);
       it.onclick = () => {
         if (!n) return;
         g.build.sel = g.build.sel === id ? null : id;
@@ -649,11 +1039,11 @@ export class UI {
         this.showBuild(true, g);
       };
       const plus = el("button", "btn tiny green", "+" + f.price);
-      plus.title = "Купить ещё";
+      plus.title = "Купити ще";
       plus.onclick = (e) => {
         e.stopPropagation();
-        if (p.coins < f.price) { this.toast("Не хватает монет"); return; }
-        addCoins(p, -f.price);
+        if (p.coins < f.price) { this.toast("Бракує сніжинок"); return; }
+        addCoins(p, -f.price, f.name);
         furnAdd(p, id, 1);
         g.build.sel = id;
         this.showBuild(true, g);
@@ -663,4 +1053,11 @@ export class UI {
     }
     bar.appendChild(list);
   }
+}
+
+function shortPrompt(s) {
+  s = String(s || "");
+  const map = [[/^Увійти додому/, "Додому"], [/^Увійти/, "Увійти"], [/^Вийти/, "Вийти"], [/^Заселитися/, "Заселитися"], [/^Переїхати/, "Переїхати"], [/^Зайти в гості/, "В гості"], [/^Доставити/, "Віддати"], [/^Сісти/, "Сісти"], [/^Поспати/, "Поспати"], [/^Прибрати сніг/, "Тримати"], [/^Порибалити/, "Рибалити"], [/^Підсікти/, "Підсікти"], [/^Погодувати/, "Годувати"], [/^Олені ситі/, "Ситі"], [/^Взяти посилку/, "Посилка"], [/^Посилка вже/, "Посилка"], [/^Дивитися/, "Дивитися"], [/^Стати до/, "Працювати"], [/вниз/, "Вниз"], [/нагору/, "Нагору"], [/кафе|меню|крамниц|Купити/i, "Купити"]];
+  for (const [re, t] of map) if (re.test(s)) return t;
+  return s.length > 10 ? s.slice(0, 9) + "…" : s;
 }
