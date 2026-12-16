@@ -1,0 +1,1061 @@
+// Тайлы, объекты мира, мебель, построение карт и пре-рендер земли
+import { TILE, hash2, rng, shade, mix, makeCanvas } from "./util.js";
+
+export const T = {
+  SNOW: 0, PATH: 1, ICE: 2, ROCK: 3, WOOD: 4, PLAZA: 5, SKY: 6, WALL: 7, STAIRS: 8,
+  HIDE: 9, CHECKER: 10, DOOR: 11, BORDER: 12, DEEP: 13,
+};
+const SOLID_TILES = new Set([T.ROCK, T.SKY, T.WALL, T.BORDER, T.DEEP]);
+
+// ---------- рисование ----------
+const P = (ctx) => (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+
+export function outlineCanvas(c, rgba = [22, 26, 44, 220]) {
+  const ctx = c.getContext("2d");
+  const W = c.width, H = c.height;
+  const img = ctx.getImageData(0, 0, W, H);
+  const d = img.data;
+  const out = new Uint8ClampedArray(d);
+  const A = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : d[(y * W + x) * 4 + 3] > 40);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (A(x, y)) continue;
+    if (A(x - 1, y) || A(x + 1, y) || A(x, y - 1) || A(x, y + 1)) {
+      const i = (y * W + x) * 4;
+      out[i] = rgba[0]; out[i + 1] = rgba[1]; out[i + 2] = rgba[2]; out[i + 3] = rgba[3];
+    }
+  }
+  img.data.set(out);
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+function shadowEllipse(ctx, cx, cy, rx, ry, a = 0.22) {
+  ctx.fillStyle = `rgba(40,60,110,${a})`;
+  for (let y = -ry; y <= ry; y++) {
+    const w = Math.round(rx * Math.sqrt(1 - (y * y) / (ry * ry)));
+    ctx.fillRect(cx - w, cy + y, w * 2, 1);
+  }
+}
+
+// ---------- спрайты объектов ----------
+function pineSprite(size, seed) {
+  const W = [22, 28, 34][size], H = [36, 46, 56][size];
+  const [c, ctx] = makeCanvas(W, H + 2);
+  const p = P(ctx);
+  const r = rng(seed);
+  const cx = W / 2;
+  const greens = r() < 0.5 ? ["#1d5a3e", "#24704d", "#2f8a5e", "#143d2c"] : ["#1b4f45", "#226356", "#2d7d68", "#12362f"];
+  p(cx - 2, H - 7, 4, 7, "#5a3a24"); p(cx - 2, H - 7, 1, 7, "#7a5234");
+  const layers = size === 0 ? 3 : 4;
+  const top = 2;
+  const bottom = H - 6;
+  const lh = Math.floor((bottom - top) / layers) + 4;
+  for (let i = 0; i < layers; i++) {
+    const y0 = top + i * (lh - 5);
+    const wb = Math.min(W - 2, 10 + i * ((W - 10) / layers) + 6);
+    for (let row = 0; row < lh; row++) {
+      const hw = Math.max(1, Math.round(((row + 1.5) / lh) * (wb / 2)));
+      const y = y0 + row;
+      if (y >= bottom) break;
+      p(cx - hw, y, hw * 2, 1, greens[0]);
+      p(cx - hw, y, Math.max(1, Math.floor(hw * 0.9)), 1, greens[1]);
+      if (row > 1) p(cx - hw, y, 1, 1, greens[2]);
+      if (row === lh - 1 || y === bottom - 1) p(cx - hw, y, hw * 2, 1, greens[3]);
+      // снег
+      if (row < 3) p(cx - hw, y, hw * 2 - (row === 2 ? 1 : 0), 1, row === 0 ? "#ffffff" : "#eef4ff");
+      else if (row < lh - 1 && r() < 0.35) {
+        const sx = Math.floor(cx - hw + r() * hw * 2);
+        p(sx, y, 2, 1, "#f4f8ff");
+      }
+    }
+    // снежные «лапы» по краю яруса
+    const ey = y0 + lh - 2;
+    if (ey < bottom) {
+      const hw = Math.round(((lh - 0.5) / lh) * (wb / 2));
+      p(cx - hw, ey - 1, 3, 1, "#f4f8ff");
+      p(cx + hw - 4, ey - 1, 3, 1, "#dfe8f5");
+    }
+  }
+  return outlineCanvas(c);
+}
+
+function bushSprite(seed) {
+  const [c, ctx] = makeCanvas(18, 14);
+  const p = P(ctx);
+  const r = rng(seed);
+  for (let y = 3; y < 13; y++) {
+    const hw = Math.round(8 * Math.sin(((y - 2) / 11) * Math.PI));
+    p(9 - hw, y, hw * 2, 1, y < 7 ? "#2f7a55" : "#1f5a3e");
+  }
+  for (let i = 0; i < 9; i++) p(3 + Math.floor(r() * 11), 3 + Math.floor(r() * 5), 3, 1, "#f4f8ff");
+  p(4, 3, 10, 2, "#ffffff");
+  if (r() < 0.5) for (let i = 0; i < 3; i++) p(4 + Math.floor(r() * 10), 7 + Math.floor(r() * 4), 1, 1, "#d63c3c");
+  return outlineCanvas(c);
+}
+
+function rockSprite(seed, big) {
+  const W = big ? 30 : 16, H = big ? 22 : 14;
+  const [c, ctx] = makeCanvas(W, H);
+  const p = P(ctx);
+  const r = rng(seed);
+  for (let y = 2; y < H; y++) {
+    const t = (y - 2) / (H - 2);
+    const hw = Math.round((W / 2 - 1) * Math.sqrt(Math.sin(Math.min(1, t * 1.1 + 0.15) * Math.PI)));
+    p(W / 2 - hw, y, hw * 2, 1, y > H * 0.6 ? "#5e6778" : "#7a8496");
+    p(W / 2 - hw, y, 2, 1, "#8f99aa");
+  }
+  for (let i = 0; i < W / 2; i++) {
+    const x = 2 + Math.floor(r() * (W - 4));
+    const y = 2 + Math.floor(r() * (H * 0.35));
+    p(x, y, 3, 2, "#f4f8ff");
+  }
+  p(4, 2, W - 8, 2, "#ffffff");
+  return outlineCanvas(c);
+}
+
+const WALLS = {
+  red: ["#b5483f", "#9a3a33"], blue: ["#4a6fa5", "#3c5b8a"], yellow: ["#e0b84f", "#c79e3e"], green: ["#4f8a5b", "#3f724a"],
+  white: ["#e9e4da", "#cfc8bb"], teal: ["#3f8f8a", "#327470"], pink: ["#d98a9a", "#c27383"], wood: ["#8a5a3b", "#74492f"],
+  cream: ["#efdcb6", "#d9c49a"], navy: ["#36477a", "#2b3964"],
+};
+const ROOFS = ["#5b3a3a", "#3c4a66", "#4a5a3a", "#6a3a2a", "#3a3a48"];
+
+// Здание: дом / кафе / магазин / почта / избушка
+function buildingSprite(o) {
+  const wt = o.w;
+  const BW = wt * 16;
+  const W = BW + 8, H = 96 + (o.tall ? 8 : 0);
+  const [c, ctx] = makeCanvas(W, H);
+  const p = P(ctx);
+  const r = rng(o.seed || 1);
+  const style = o.style || "plank";
+  const [wc, wd] = WALLS[o.wall] || WALLS.red;
+  const roofC = o.roof || ROOFS[(o.seed || 0) % ROOFS.length];
+  const wallTop = H - 44;
+  const cx = W / 2;
+
+  // стены
+  if (style === "log") {
+    for (let y = wallTop; y < H; y += 6) {
+      p(4, y, BW, 6, wc);
+      p(4, y + 4, BW, 2, wd);
+      p(4, y, BW, 1, shade(wc, 0.15));
+      p(1, y, 4, 5, shade(wc, 0.1)); p(1, y + 1, 2, 3, "#c9a27a");
+      p(W - 5, y, 4, 5, shade(wc, 0.1)); p(W - 3, y + 1, 2, 3, "#c9a27a");
+    }
+  } else {
+    p(4, wallTop, BW, 44, wc);
+    for (let y = wallTop + 4; y < H; y += 5) p(4, y, BW, 1, wd);
+    for (let i = 0; i < BW / 6; i++) p(4 + Math.floor(r() * BW), wallTop + Math.floor(r() * 40), 2, 1, shade(wc, -0.08));
+    p(4, wallTop, 2, 44, shade(wc, 0.1));
+    p(W - 6, wallTop, 2, 44, wd);
+  }
+  p(4, H - 4, BW, 4, shade(wd, -0.25));
+
+  // крыша
+  const roofTop = (x) => Math.round(6 + Math.abs(x - cx) * (o.flat ? 0.08 : 0.32));
+  const roofBot = wallTop + 6;
+  for (let x = 0; x < W; x++) {
+    const t = roofTop(x);
+    p(x, t, 1, roofBot - t, roofC);
+    for (let y = t + 2; y < roofBot; y += 4) p(x, y, 1, 1, shade(roofC, -0.25));
+    // снег на крыше
+    const sn = t + Math.round((roofBot - t) * 0.62 + Math.sin(x * 0.35 + (o.seed || 0)) * 2 + hash2(x, 1, o.seed) * 2);
+    p(x, t, 1, sn - t, x < cx ? "#e4ecf7" : "#d5e0ee");
+    p(x, t, 1, 3, "#f7fbff");
+    p(x, sn - 3, 1, 2, x < cx ? "#d3deec" : "#c5d2e4");
+    p(x, sn - 1, 1, 1, "#aebdd3");
+    if (x % 3 === 0) p(x, t + 1, 1, 1, "#ffffff");
+  }
+  p(0, roofBot - 2, W, 2, shade(roofC, -0.35));
+  // сосульки
+  for (let x = 3; x < W - 3; x += 2 + Math.floor(r() * 4)) {
+    const len = 1 + Math.floor(r() * 4);
+    p(x, roofBot, 1, len, "#cdeaff");
+    p(x, roofBot, 1, 1, "#ffffff");
+  }
+  // труба
+  if (!o.noChimney) {
+    const chx = Math.round(cx + BW * 0.25);
+    const ct = roofTop(chx);
+    p(chx, ct - 10, 8, 16, "#8a4a3a");
+    for (let y = ct - 8; y < ct + 6; y += 3) p(chx + ((y / 3) % 2 ? 0 : 3), y, 1, 1, "#6e3a2e");
+    p(chx - 1, ct - 12, 10, 3, "#ffffff");
+    p(chx, ct - 13, 8, 1, "#f2f7ff");
+    o._chimney = [chx + 4, ct - 13];
+  }
+
+  // окна
+  const doorW = o.doorW || 16;
+  const doorX = Math.round(cx - doorW / 2);
+  const winY = wallTop + 10;
+  const wins = [];
+  const big = o.kind !== "house" && o.kind !== "cabin";
+  const winW = big ? 22 : 16, winH = big ? 16 : 14;
+  const slots = [];
+  const leftSpace = doorX - 4, rightStart = doorX + doorW;
+  const nSide = Math.max(1, Math.floor((leftSpace - 4) / (winW + 8)));
+  for (let i = 0; i < nSide; i++) {
+    const sx = Math.round(4 + (leftSpace - nSide * winW) / (nSide + 1) * (i + 1) + winW * i);
+    slots.push(sx);
+    slots.push(W - sx - winW);
+  }
+  void rightStart;
+  for (const wx of slots) {
+    p(wx - 1, winY - 1, winW + 2, winH + 2, o.trim || "#f2ead8");
+    p(wx, winY, winW, winH, "#2b3f66");
+    p(wx + 1, winY + 1, winW - 2, 3, "#3d5a8a");
+    p(wx + 2, winY + 1, 2, 2, "#9fc3ef");
+    p(wx + Math.floor(winW / 2), winY, 1, winH, o.trim || "#f2ead8");
+    p(wx, winY + Math.floor(winH / 2), winW, 1, o.trim || "#f2ead8");
+    p(wx - 2, winY + winH + 1, winW + 4, 2, "#ffffff");
+    wins.push([wx, winY, winW, winH]);
+    if (o.awning) {
+      for (let i = 0; i < winW + 4; i++) p(wx - 2 + i, winY - 8, 1, 6, Math.floor(i / 3) % 2 ? o.awning : "#f5f0e8");
+      p(wx - 2, winY - 9, winW + 4, 2, "#ffffff");
+      p(wx - 2, winY - 2, winW + 4, 1, shade(o.awning, -0.3));
+    }
+  }
+  o._windows = wins;
+
+  // дверь
+  const doorY = H - 26;
+  p(doorX - 2, doorY - 2, doorW + 4, 28, o.trim || "#f2ead8");
+  p(doorX, doorY, doorW, 26, o.doorColor || "#6e4429");
+  for (let x = doorX + 3; x < doorX + doorW; x += 4) p(x, doorY + 1, 1, 24, shade(o.doorColor || "#6e4429", -0.2));
+  if (doorW > 16) p(doorX + doorW / 2, doorY, 1, 26, "#3a2416");
+  p(doorX + doorW - 4, doorY + 13, 2, 2, "#f0c544");
+  p(doorX - 3, doorY - 4, doorW + 6, 2, "#ffffff");
+  p(doorX - 2, H - 2, doorW + 4, 2, "#9aa3b0");
+  if (o.kind === "house" || o.kind === "cabin") {
+    // венок
+    const wx = doorX + doorW / 2, wy = doorY + 7;
+    for (let a = 0; a < 12; a++) {
+      const ang = (a / 12) * Math.PI * 2;
+      p(Math.round(wx + Math.cos(ang) * 3.5) - 1, Math.round(wy + Math.sin(ang) * 3.5) - 1, 2, 2, a % 3 ? "#2f7a55" : "#1d5a3e");
+    }
+    p(wx - 1, wy + 3, 3, 2, "#d63c3c");
+    // номер
+    p(doorX + doorW + 4, doorY + 2, 7, 6, "#f2ead8");
+    p(doorX + doorW + 5, doorY + 3, 5, 4, "#3d7fd9");
+  }
+
+  // вывеска
+  if (o.sign) {
+    const sw = 36, sx = Math.round(cx - sw / 2), sy = wallTop - 2;
+    p(sx, sy, sw, 12, "#3a2a22"); p(sx + 1, sy + 1, sw - 2, 10, "#5a3a24");
+    p(sx + 2, sy + 2, sw - 4, 1, "#7a5234");
+    drawSignIcon(p, o.sign, Math.round(cx) - 4, sy + 2);
+  }
+
+  // сугробы у стен
+  for (let i = 0; i < 6; i++) {
+    const x = 4 + Math.floor(r() * (BW - 10));
+    if (x > doorX - 8 && x < doorX + doorW + 2) continue;
+    p(x, H - 5, 6 + Math.floor(r() * 6), 5, "#f4f8ff");
+    p(x + 1, H - 6, 4, 1, "#ffffff");
+  }
+  o._doorX = doorX; o._doorW = doorW;
+  return outlineCanvas(c);
+}
+
+function drawSignIcon(p, kind, x, y) {
+  if (kind === "cafe") {
+    p(x, y + 2, 6, 6, "#f2f2f2"); p(x + 6, y + 3, 2, 3, "#f2f2f2"); p(x, y + 2, 6, 1, "#6b3e1f"); p(x + 1, y, 1, 2, "#ffffff90"); p(x + 4, y - 1, 1, 2, "#ffffff90");
+    p(x - 12, y + 3, 8, 4, "#f0c544"); p(x + 12, y + 3, 8, 4, "#f0c544");
+  } else if (kind === "shop") {
+    p(x, y + 1, 8, 7, "#d63c3c"); p(x + 3, y + 1, 2, 7, "#f0c544"); p(x, y + 3, 8, 2, "#f0c544");
+    p(x - 12, y + 3, 8, 4, "#4caf6a"); p(x + 12, y + 3, 8, 4, "#4caf6a");
+  } else if (kind === "post") {
+    p(x - 1, y + 1, 10, 7, "#f2f2f2"); p(x - 1, y + 1, 1, 1, "#3d7fd9");
+    for (let i = 0; i < 5; i++) { p(x - 1 + i, y + 1 + i, 1, 1, "#3d7fd9"); p(x + 8 - i, y + 1 + i, 1, 1, "#3d7fd9"); }
+  } else if (kind === "metro") {
+    p(x - 1, y, 10, 9, "#3d7fd9"); p(x + 1, y + 2, 1, 5, "#fff"); p(x + 6, y + 2, 1, 5, "#fff"); p(x + 2, y + 3, 1, 1, "#fff"); p(x + 5, y + 3, 1, 1, "#fff"); p(x + 3, y + 4, 2, 1, "#fff");
+  }
+}
+
+function lampSprite() {
+  const [c, ctx] = makeCanvas(10, 36);
+  const p = P(ctx);
+  p(4, 10, 2, 24, "#2e3440"); p(4, 10, 1, 24, "#4a5262");
+  p(2, 32, 6, 3, "#2e3440");
+  p(2, 3, 6, 7, "#2e3440"); p(3, 4, 4, 5, "#ffe9a8"); p(3, 4, 1, 5, "#fff6d6");
+  p(1, 2, 8, 2, "#2e3440"); p(1, 1, 8, 1, "#ffffff"); p(2, 0, 6, 1, "#f2f7ff");
+  p(3, 11, 1, 1, "#d63c3c"); p(5, 12, 2, 1, "#1d5a3e");
+  return outlineCanvas(c);
+}
+
+function benchSprite(variant = 0) {
+  const [c, ctx] = makeCanvas(32, 18);
+  const p = P(ctx);
+  const w = variant ? "#5a3a24" : "#8a5a3b";
+  p(2, 2, 28, 3, w); p(2, 6, 28, 3, w); p(2, 2, 28, 1, shade(w, 0.2));
+  p(2, 10, 28, 3, w); p(2, 10, 28, 1, shade(w, 0.2));
+  p(4, 13, 2, 4, "#2e3440"); p(26, 13, 2, 4, "#2e3440");
+  p(3, 9, 26, 1, "#ffffff"); p(5, 1, 10, 1, "#ffffff"); p(18, 9, 7, 2, "#f4f8ff");
+  return outlineCanvas(c);
+}
+
+function fenceSprite(vertical) {
+  const [c, ctx] = makeCanvas(16, 20);
+  const p = P(ctx);
+  const w = "#7a5234";
+  if (!vertical) {
+    p(0, 8, 16, 2, w); p(0, 13, 16, 2, w);
+    p(1, 4, 3, 14, "#6e4429"); p(1, 3, 3, 1, "#ffffff"); p(0, 7, 16, 1, "#ffffff");
+  } else {
+    p(6, 0, 3, 20, "#6e4429"); p(6, 0, 1, 20, "#8a5a3b"); p(6, 0, 3, 2, "#ffffff");
+  }
+  return outlineCanvas(c);
+}
+
+function boardSprite(vertical) {
+  const [c, ctx] = makeCanvas(16, 14);
+  const p = P(ctx);
+  if (!vertical) {
+    p(0, 4, 16, 9, "#f2f7ff"); p(0, 4, 16, 2, "#3d7fd9"); p(0, 11, 16, 2, "#d63c3c"); p(0, 3, 16, 1, "#ffffff");
+    p(7, 6, 2, 5, "#dfe8f5");
+  } else {
+    p(5, 0, 6, 14, "#f2f7ff"); p(5, 0, 2, 14, "#3d7fd9"); p(5, 0, 6, 1, "#ffffff");
+  }
+  return outlineCanvas(c);
+}
+
+function xtreeSprite() {
+  const W = 56, H = 88;
+  const [c, ctx] = makeCanvas(W, H);
+  const p = P(ctx);
+  const r = rng(77);
+  const cx = W / 2;
+  p(cx - 4, H - 12, 8, 10, "#5a3a24");
+  p(cx - 8, H - 6, 16, 5, "#a33a2f"); p(cx - 8, H - 6, 16, 1, "#f0c544");
+  const lights = [];
+  for (let i = 0; i < 5; i++) {
+    const y0 = 8 + i * 14;
+    const lh = 20;
+    const wb = 14 + i * 9;
+    for (let row = 0; row < lh; row++) {
+      const hw = Math.max(1, Math.round(((row + 1) / lh) * (wb / 2)));
+      const y = y0 + row;
+      if (y > H - 12) break;
+      p(cx - hw, y, hw * 2, 1, "#1d5a3e");
+      p(cx - hw, y, Math.floor(hw * 0.9), 1, "#24704d");
+      if (row < 2) p(cx - hw, y, hw * 2, 1, "#f4f8ff");
+      if (row > 3 && r() < 0.28) {
+        const sx = Math.round(cx - hw + 1 + r() * (hw * 2 - 2));
+        const col = ["#d63c3c", "#f0c544", "#3d7fd9", "#d25a9c", "#f2f2f2"][Math.floor(r() * 5)];
+        p(sx, y, 2, 2, col);
+        p(sx, y, 1, 1, "#ffffff");
+      }
+      if (row === lh - 3) {
+        for (let k = -hw + 2; k < hw - 1; k += 5) lights.push([cx + k, y]);
+      }
+    }
+  }
+  // звезда
+  p(cx - 1, 0, 2, 8, "#f0c544"); p(cx - 4, 3, 8, 2, "#f0c544"); p(cx - 2, 2, 4, 4, "#ffe27a"); p(cx - 1, 3, 1, 1, "#ffffff");
+  const out = outlineCanvas(c);
+  out._lights = lights;
+  return out;
+}
+
+function snowmanSprite(seed) {
+  const [c, ctx] = makeCanvas(18, 28);
+  const p = P(ctx);
+  const ball = (cx, cy, r0) => {
+    for (let y = -r0; y <= r0; y++) {
+      const w = Math.round(Math.sqrt(r0 * r0 - y * y));
+      p(cx - w, cy + y, w * 2, 1, y > r0 * 0.3 ? "#dfe8f5" : "#ffffff");
+    }
+  };
+  ball(9, 21, 7); ball(9, 12, 5); ball(9, 6, 4);
+  p(6, 0, 7, 3, "#2a2a35"); p(4, 3, 11, 1, "#2a2a35"); p(6, 2, 7, 1, "#d63c3c");
+  p(7, 5, 1, 1, "#222"); p(10, 5, 1, 1, "#222"); p(9, 7, 4, 1, "#f08a2a"); p(9, 6, 2, 1, "#f08a2a");
+  p(9, 11, 1, 1, "#222"); p(9, 14, 1, 1, "#222");
+  const sc = ["#d63c3c", "#3d7fd9", "#4caf6a"][seed % 3];
+  p(5, 9, 9, 2, sc); p(11, 11, 2, 4, sc);
+  p(2, 11, 4, 1, "#6e4429"); p(1, 10, 1, 1, "#6e4429"); p(13, 11, 4, 1, "#6e4429"); p(16, 10, 1, 1, "#6e4429");
+  return outlineCanvas(c);
+}
+
+function stallSprite(seed) {
+  const [c, ctx] = makeCanvas(50, 46);
+  const p = P(ctx);
+  const r = rng(seed);
+  const col = ["#d63c3c", "#4caf6a", "#3d7fd9", "#e0793a"][seed % 4];
+  p(4, 14, 2, 30, "#5a3a24"); p(44, 14, 2, 30, "#5a3a24");
+  p(2, 28, 46, 16, "#8a5a3b"); for (let y = 31; y < 44; y += 4) p(2, y, 46, 1, "#74492f");
+  p(1, 26, 48, 3, "#a87446");
+  for (let i = 0; i < 9; i++) {
+    const gx = 4 + i * 5;
+    p(gx, 22 + Math.floor(r() * 2), 4, 4, ["#f0c544", "#d63c3c", "#f2f2f2", "#b9783d", "#4caf6a"][Math.floor(r() * 5)]);
+  }
+  for (let x = 0; x < 50; x++) p(x, 6 + Math.floor(Math.abs(x - 25) * 0.08), 1, 9, Math.floor(x / 5) % 2 ? col : "#f5f0e8");
+  for (let x = 0; x < 50; x += 5) p(x, 15, 5, 2, Math.floor(x / 5) % 2 ? col : "#f5f0e8");
+  p(0, 3, 50, 5, "#ffffff"); p(2, 2, 46, 1, "#f2f7ff");
+  p(23, 17, 4, 5, "#ffe9a8");
+  return outlineCanvas(c);
+}
+
+function stationSprite() {
+  const W = 104, H = 78;
+  const [c, ctx] = makeCanvas(W, H);
+  const p = P(ctx);
+  // платформа
+  p(4, 44, 96, 34, "#9aa3b0"); p(4, 44, 96, 2, "#b8c0cc");
+  for (let x = 8; x < 100; x += 12) p(x, 46, 1, 32, "#86909e");
+  p(4, 74, 96, 4, "#6b7486");
+  // колонны
+  for (const x of [10, 50, 90]) { p(x, 14, 4, 32, "#c8d0dc"); p(x, 14, 1, 32, "#e8eef6"); }
+  // стеклянная крыша
+  p(0, 6, W, 12, "#7fb4d8"); p(0, 6, W, 2, "#ffffff");
+  for (let x = 2; x < W; x += 8) p(x, 8, 1, 10, "#5a8fb8");
+  p(0, 17, W, 2, "#4a5262");
+  p(0, 2, W, 5, "#f2f7ff"); p(4, 1, W - 8, 1, "#ffffff");
+  // вывеска
+  p(42, 22, 20, 12, "#2c4a9a"); drawSignIcon(p, "metro", 48, 24);
+  // скамейка и табло
+  p(18, 52, 18, 3, "#8a5a3b"); p(19, 55, 2, 4, "#2e3440"); p(33, 55, 2, 4, "#2e3440");
+  p(68, 24, 16, 8, "#1b1f2a"); p(70, 26, 4, 1, "#f0c544"); p(75, 26, 7, 1, "#4caf6a"); p(70, 29, 10, 1, "#f0c544");
+  // жёлтая линия
+  p(4, 62, 96, 2, "#f0c544");
+  return outlineCanvas(c);
+}
+
+function kotaSprite(seed) {
+  const W = 56, H = 62;
+  const [c, ctx] = makeCanvas(W, H);
+  const p = P(ctx);
+  const cx = W / 2;
+  const hide = ["#9a8a72", "#8a7a64", "#a89880"][seed % 3];
+  // шесты
+  for (let i = -3; i <= 3; i += 2) { p(cx + i * 2, 0, 1, 10, "#5a3a24"); }
+  for (let y = 8; y < H - 2; y++) {
+    const hw = Math.round(((y - 8) / (H - 10)) * (W / 2 - 2)) + 2;
+    p(cx - hw, y, hw * 2, 1, hide);
+    for (let k = -hw; k < hw; k += 7) p(cx + k, y, 1, 1, shade(hide, -0.18));
+    if (y < 26) {
+      const sn = Math.round(hw * 0.7);
+      p(cx - hw, y, Math.max(1, hw - sn + 2), 1, "#f4f8ff");
+      p(cx + sn - 2, y, hw - sn + 2, 1, "#e6eef8");
+    }
+    p(cx - hw, y, 1, 1, shade(hide, -0.3));
+  }
+  for (let y = 26; y < H - 2; y += 6) p(cx - 2 - (y - 26) / 2, y, (y - 26) + 4, 1, shade(hide, -0.1));
+  // вход
+  for (let y = 38; y < H - 2; y++) {
+    const hw = Math.round((y - 38) * 0.4) + 2;
+    p(cx - hw, y, hw * 2, 1, "#3a2a1e");
+  }
+  p(cx - 1, 38, 2, 2, "#ffb84a");
+  // узор саамов
+  for (let x = cx - 20; x < cx + 20; x += 4) { p(x, 48, 2, 2, "#d63c3c"); p(x + 2, 50, 2, 2, "#3d7fd9"); }
+  p(2, H - 3, W - 4, 3, "#f4f8ff");
+  return outlineCanvas(c);
+}
+
+function campfireSprite() {
+  const [c, ctx] = makeCanvas(18, 14);
+  const p = P(ctx);
+  for (let a = 0; a < 10; a++) {
+    const ang = (a / 10) * Math.PI * 2;
+    p(Math.round(9 + Math.cos(ang) * 7) - 1, Math.round(8 + Math.sin(ang) * 4) - 1, 3, 2, a % 2 ? "#7a8496" : "#5e6778");
+  }
+  p(4, 7, 10, 2, "#6e4429"); p(6, 9, 7, 2, "#5a3a24"); p(5, 7, 1, 1, "#c9a27a");
+  return outlineCanvas(c);
+}
+
+function telescopeSprite() {
+  const [c, ctx] = makeCanvas(16, 24);
+  const p = P(ctx);
+  p(7, 10, 2, 12, "#3a3d48"); p(3, 20, 2, 3, "#3a3d48"); p(11, 20, 2, 3, "#3a3d48");
+  p(4, 16, 1, 5, "#3a3d48"); p(11, 16, 1, 5, "#3a3d48");
+  p(2, 4, 12, 5, "#c99a3a"); p(2, 4, 12, 1, "#f0c544"); p(0, 3, 3, 7, "#8a6a2a"); p(13, 5, 3, 3, "#8a6a2a");
+  p(6, 9, 4, 2, "#2e3440");
+  return outlineCanvas(c);
+}
+
+function woodpileSprite() {
+  const [c, ctx] = makeCanvas(32, 20);
+  const p = P(ctx);
+  for (let row = 0; row < 3; row++) {
+    for (let i = 0; i < 5 - row; i++) {
+      const x = 2 + row * 3 + i * 6, y = 14 - row * 5;
+      p(x, y, 6, 5, "#7a5234"); p(x + 1, y + 1, 4, 3, "#c9a27a"); p(x + 2, y + 2, 2, 1, "#a87446");
+    }
+  }
+  p(8, 3, 16, 2, "#ffffff"); p(4, 8, 6, 1, "#f4f8ff");
+  return outlineCanvas(c);
+}
+
+function sleighSprite() {
+  const [c, ctx] = makeCanvas(34, 22);
+  const p = P(ctx);
+  p(2, 18, 30, 2, "#f0c544"); p(30, 14, 2, 5, "#f0c544"); p(31, 13, 2, 2, "#f0c544");
+  p(4, 15, 2, 3, "#c99a3a"); p(26, 15, 2, 3, "#c99a3a");
+  p(3, 6, 26, 10, "#c0282d"); p(3, 6, 26, 2, "#e04a4a"); p(3, 14, 26, 2, "#8a1f2d");
+  p(26, 2, 4, 6, "#c0282d"); p(3, 10, 26, 1, "#f0c544");
+  p(7, 0, 7, 6, "#4caf6a"); p(10, 0, 1, 6, "#f0c544"); p(15, 2, 6, 4, "#3d7fd9"); p(17, 2, 1, 4, "#f2f2f2");
+  return outlineCanvas(c);
+}
+
+function kennelSprite() {
+  const [c, ctx] = makeCanvas(32, 30);
+  const p = P(ctx);
+  p(3, 12, 26, 16, "#8a5a3b"); for (let y = 15; y < 28; y += 4) p(3, y, 26, 1, "#74492f");
+  for (let x = 0; x < 32; x++) { const t = 2 + Math.abs(x - 16) * 0.6; p(x, t, 1, 13 - t + 1, "#a33a2f"); p(x, t, 1, 4, "#ffffff"); }
+  p(11, 17, 10, 11, "#2a1d14"); p(12, 16, 8, 1, "#2a1d14");
+  p(12, 10, 8, 3, "#f2ead8");
+  return outlineCanvas(c);
+}
+
+function signSprite() {
+  const [c, ctx] = makeCanvas(20, 26);
+  const p = P(ctx);
+  p(9, 8, 2, 17, "#6e4429");
+  p(1, 3, 18, 9, "#8a5a3b"); p(2, 4, 16, 1, "#a87446"); p(1, 2, 18, 2, "#ffffff");
+  p(4, 6, 12, 1, "#3a2416"); p(4, 8, 8, 1, "#3a2416");
+  return outlineCanvas(c);
+}
+
+function iceholeSprite() {
+  const [c, ctx] = makeCanvas(16, 12);
+  const p = P(ctx);
+  for (let y = 0; y < 10; y++) {
+    const w = Math.round(7 * Math.sqrt(1 - ((y - 5) / 5.2) ** 2));
+    p(8 - w, y + 1, w * 2, 1, "#e8f6ff");
+  }
+  for (let y = 2; y < 9; y++) {
+    const w = Math.round(5 * Math.sqrt(1 - ((y - 5.5) / 3.6) ** 2));
+    p(8 - w, y + 1, w * 2, 1, y < 5 ? "#1b3a5a" : "#24507a");
+  }
+  p(5, 4, 3, 1, "#5a8fb8");
+  return c;
+}
+
+function trackPillarSprite() {
+  const [c, ctx] = makeCanvas(12, 30);
+  const p = P(ctx);
+  p(3, 0, 6, 28, "#b8c0cc"); p(3, 0, 2, 28, "#dde4ee"); p(8, 0, 1, 28, "#86909e");
+  p(1, 26, 10, 4, "#86909e");
+  return outlineCanvas(c);
+}
+
+// ----- интерьер -----
+function counterSprite(w, seed) {
+  const W = w * 16;
+  const [c, ctx] = makeCanvas(W, 28);
+  const p = P(ctx);
+  p(0, 4, W, 6, "#c9a27a"); p(0, 4, W, 1, "#e0c39a"); p(0, 9, W, 1, "#8a5a3b");
+  p(0, 10, W, 18, "#7a4e33");
+  for (let x = 4; x < W; x += 8) p(x, 12, 1, 14, "#6a4229");
+  p(0, 26, W, 2, "#4a2e1e");
+  // кофемашина, касса, витрина
+  if (seed !== 2) {
+    p(6, -2 + 2, 12, 8, "#3a3d48"); p(7, 1, 10, 2, "#8a8f99"); p(10, 5, 2, 2, "#d63c3c"); p(14, 5, 2, 2, "#4caf6a");
+    p(W - 18, 1, 12, 7, "#2e3440"); p(W - 17, 2, 10, 3, "#7fe0a0");
+    if (W > 80) { p(30, 0, 30, 8, "#bfe3ff80"); p(32, 4, 5, 3, "#b9783d"); p(39, 4, 5, 3, "#d9a35b"); p(46, 4, 5, 3, "#f2f2f2"); p(53, 4, 4, 3, "#b9783d"); }
+  } else {
+    p(6, 0, 10, 8, "#c9a27a"); p(7, 2, 8, 1, "#d63c3c"); p(W - 20, 0, 14, 8, "#f2ead8");
+  }
+  return outlineCanvas(c);
+}
+
+function shelfSprite(kind, seed) {
+  const [c, ctx] = makeCanvas(32, 30);
+  const p = P(ctx);
+  const r = rng(seed);
+  p(1, 0, 30, 30, "#6e4429"); p(2, 1, 28, 28, "#4a2e1e");
+  for (let s = 0; s < 3; s++) {
+    const y = 2 + s * 9;
+    p(2, y + 7, 28, 2, "#8a5a3b");
+    for (let i = 0; i < 6; i++) {
+      const col = kind === "post" ? ["#c9a27a", "#b9783d", "#e0c39a"][Math.floor(r() * 3)] : ["#d63c3c", "#3d7fd9", "#f0c544", "#4caf6a", "#d25a9c", "#f2f2f2"][Math.floor(r() * 6)];
+      const h = 3 + Math.floor(r() * 4);
+      p(3 + i * 4 + Math.floor(r() * 2), y + 7 - h, 3, h, col);
+    }
+  }
+  return outlineCanvas(c);
+}
+
+function menuBoardSprite() {
+  const [c, ctx] = makeCanvas(40, 22);
+  const p = P(ctx);
+  p(0, 0, 40, 22, "#6e4429"); p(2, 2, 36, 18, "#24332c");
+  for (let i = 0; i < 4; i++) { p(5, 5 + i * 4, 18, 1, "#e8f0e8"); p(30, 5 + i * 4, 5, 1, "#f0c544"); }
+  return c;
+}
+
+// ----- мебель для домов -----
+export const FURN = {
+  bed: { name: "Кровать", price: 40, w: 1, h: 2, v: 4 },
+  sofa: { name: "Диван", price: 50, w: 2, h: 1, v: 4 },
+  armchair: { name: "Кресло", price: 30, w: 1, h: 1, v: 4 },
+  table: { name: "Стол", price: 25, w: 2, h: 1, v: 2 },
+  chair: { name: "Стул", price: 10, w: 1, h: 1, v: 2 },
+  rug: { name: "Ковёр", price: 20, w: 2, h: 2, flat: true, v: 4 },
+  fireplace: { name: "Камин", price: 80, w: 2, h: 1, light: true, v: 1 },
+  xtree: { name: "Ёлочка", price: 60, w: 1, h: 1, light: true, v: 1 },
+  plant: { name: "Фикус", price: 12, w: 1, h: 1, v: 2 },
+  shelf: { name: "Книжный шкаф", price: 35, w: 2, h: 1, v: 1 },
+  lamp: { name: "Торшер", price: 18, w: 1, h: 1, light: true, v: 2 },
+  tv: { name: "Телевизор", price: 70, w: 2, h: 1, v: 1 },
+  piano: { name: "Пианино", price: 120, w: 2, h: 1, v: 1 },
+  cat: { name: "Котик в лежанке", price: 45, w: 1, h: 1, v: 3 },
+  gifts: { name: "Подарки", price: 10, w: 1, h: 1, v: 3 },
+  globe: { name: "Снежный шар", price: 15, w: 1, h: 1, v: 1 },
+  bear: { name: "Плюшевый мишка", price: 20, w: 1, h: 1, v: 2 },
+  window: { name: "Гирлянда-окно", price: 25, w: 2, h: 1, flat: true, wall: true, v: 1, light: true },
+};
+const FCOL = ["#d63c3c", "#3d7fd9", "#4caf6a", "#d25a9c"];
+
+function furnSprite(id, v = 0) {
+  const f = FURN[id];
+  const W = f.w * 16, Hh = f.h * 16;
+  const extra = id === "lamp" ? 16 : id === "xtree" ? 16 : id === "shelf" || id === "piano" || id === "fireplace" ? 12 : 6;
+  const [c, ctx] = makeCanvas(W, Hh + extra);
+  const p = P(ctx);
+  const o = extra;
+  const col = FCOL[v % 4];
+  switch (id) {
+    case "bed":
+      p(1, o - 4, 14, 6, "#6e4429"); p(1, o + 2, 14, 28, "#8a5a3b");
+      p(2, o + 2, 12, 26, "#f2f2f2"); p(3, o + 3, 10, 6, "#ffffff"); p(3, o + 8, 10, 1, "#dfe6ee");
+      p(2, o + 11, 12, 17, col); p(2, o + 11, 12, 2, shade(col, 0.2)); for (let y = o + 15; y < o + 28; y += 4) p(2, y, 12, 1, shade(col, -0.15));
+      break;
+    case "sofa":
+      p(1, o - 2, 30, 8, shade(col, -0.15)); p(1, o + 5, 30, 9, col); p(0, o + 1, 4, 13, shade(col, -0.25)); p(28, o + 1, 4, 13, shade(col, -0.25));
+      p(4, o + 6, 12, 6, shade(col, 0.1)); p(16, o + 6, 12, 6, shade(col, 0.05)); p(15, o + 6, 1, 6, shade(col, -0.3));
+      p(3, o + 14, 2, 2, "#3a2416"); p(27, o + 14, 2, 2, "#3a2416");
+      break;
+    case "armchair":
+      p(2, o - 3, 12, 8, shade(col, -0.15)); p(2, o + 4, 12, 9, col); p(0, o, 3, 12, shade(col, -0.25)); p(13, o, 3, 12, shade(col, -0.25));
+      p(3, o + 5, 10, 5, shade(col, 0.12)); p(3, o + 13, 2, 2, "#3a2416"); p(11, o + 13, 2, 2, "#3a2416");
+      break;
+    case "table":
+      p(1, o + 1, 30, 9, v ? "#5a3a24" : "#a87446"); p(1, o + 1, 30, 1, v ? "#7a5234" : "#c9a27a");
+      p(3, o + 10, 2, 5, "#4a2e1e"); p(27, o + 10, 2, 5, "#4a2e1e");
+      p(10, o + 2, 10, 5, "#f2f2f2"); p(22, o - 1, 4, 4, "#f0c544"); p(23, o - 3, 2, 2, "#ff9a3c");
+      break;
+    case "chair":
+      p(3, o - 4, 10, 8, v ? "#5a3a24" : "#a87446"); p(4, o - 3, 8, 1, shade(v ? "#5a3a24" : "#a87446", 0.2));
+      p(3, o + 4, 10, 5, v ? "#6e4429" : "#c9a27a"); p(4, o + 9, 2, 5, "#4a2e1e"); p(10, o + 9, 2, 5, "#4a2e1e");
+      break;
+    case "rug":
+      p(1, o + 1, 30, 30, col); p(3, o + 3, 26, 26, shade(col, 0.2)); p(5, o + 5, 22, 22, col);
+      for (let i = 0; i < 4; i++) { p(8 + i * 5, o + 14, 3, 3, "#f2f2f2"); }
+      for (let x = 2; x < 30; x += 3) { p(x, o, 1, 1, "#f2ead8"); p(x, o + 31, 1, 1, "#f2ead8"); }
+      break;
+    case "fireplace":
+      p(0, o - 12, 32, 28, "#7a8496"); for (let y = o - 10; y < o + 16; y += 5) for (let x = (y % 2) * 4; x < 32; x += 8) p(x, y, 7, 4, "#8f99aa");
+      p(-0, o - 12, 32, 3, "#6e4429"); p(8, o + 1, 16, 14, "#1b1414"); p(10, o + 11, 12, 3, "#5a3a24");
+      p(4, o - 16, 3, 4, "#d63c3c"); p(25, o - 16, 3, 4, "#3d7fd9");
+      break;
+    case "xtree": {
+      const cx = 8;
+      p(cx - 1, o + 10, 3, 4, "#5a3a24"); p(cx - 4, o + 12, 9, 3, "#a33a2f");
+      for (let y = 0; y < 26; y++) { const hw = Math.round(((y % 9) + 2 + Math.floor(y / 9) * 2) * 0.6); p(cx - hw, y + 0, hw * 2 + 1, 1, y % 9 < 2 ? "#f4f8ff" : "#24704d"); }
+      p(cx - 1, 0, 3, 3, "#f0c544"); p(4, 10, 2, 2, "#d63c3c"); p(10, 15, 2, 2, "#3d7fd9"); p(6, 20, 2, 2, "#f0c544"); p(11, 23, 2, 2, "#d63c3c");
+      break;
+    }
+    case "plant":
+      p(4, o + 5, 8, 9, v ? "#3d7fd9" : "#c9603c"); p(4, o + 5, 8, 2, shade(v ? "#3d7fd9" : "#c9603c", 0.2));
+      p(6, o - 4, 4, 10, "#2f8a5e"); p(2, o - 2, 5, 3, "#24704d"); p(9, o - 6, 5, 3, "#24704d"); p(3, o + 2, 4, 2, "#2f8a5e"); p(9, o + 1, 5, 2, "#2f8a5e");
+      break;
+    case "shelf":
+      p(1, o - 12, 30, 27, "#6e4429"); p(2, o - 11, 28, 25, "#4a2e1e");
+      for (let s = 0; s < 3; s++) {
+        const y = o - 11 + s * 8; p(2, y + 7, 28, 1, "#8a5a3b");
+        for (let i = 0; i < 9; i++) p(3 + i * 3, y + 2 + ((i * 7) % 3), 2, 5 - ((i * 7) % 3), ["#d63c3c", "#3d7fd9", "#f0c544", "#4caf6a", "#f2f2f2"][(i + s) % 5]);
+      }
+      break;
+    case "lamp":
+      p(7, 6, 2, 18 + o - 16, "#3a3d48"); p(4, o + 12, 8, 2, "#3a3d48");
+      p(3, 0, 10, 8, v ? "#f0c544" : "#f2ead8"); p(4, 1, 8, 1, "#ffffff"); p(3, 7, 10, 1, shade(v ? "#f0c544" : "#f2ead8", -0.2));
+      break;
+    case "tv":
+      p(1, o + 6, 30, 9, "#6e4429"); p(4, o - 6, 24, 13, "#1b1f2a"); p(6, o - 4, 20, 9, "#3d7fd9"); p(7, o - 3, 6, 2, "#bfe3ff"); p(15, o + 7, 2, 2, "#4caf6a");
+      break;
+    case "piano":
+      p(1, o - 12, 30, 26, "#1b1b22"); p(2, o - 11, 28, 1, "#3a3a48"); p(2, o, 28, 5, "#f2f2f2");
+      for (let x = 3; x < 30; x += 3) p(x, o, 1, 5, "#c8c8d0"); for (let x = 4; x < 29; x += 6) { p(x, o, 2, 3, "#1b1b22"); p(x + 3, o, 1, 3, "#1b1b22"); }
+      p(3, o + 5, 2, 9, "#1b1b22"); p(27, o + 5, 2, 9, "#1b1b22"); p(12, o - 9, 8, 5, "#f2ead8");
+      break;
+    case "cat": {
+      p(1, o + 4, 14, 10, "#8a5a3b"); p(2, o + 5, 12, 7, "#d25a9c");
+      const cc = ["#e0793a", "#3a3d48", "#f2f2f2"][v % 3];
+      p(4, o + 3, 9, 6, cc); p(4, o + 1, 4, 4, cc); p(4, o, 1, 2, cc); p(7, o, 1, 2, cc); p(12, o + 5, 2, 4, cc);
+      p(5, o + 2, 1, 1, "#222"); p(7, o + 2, 1, 1, "#222");
+      break;
+    }
+    case "gifts": {
+      const c1 = FCOL[v % 4], c2 = FCOL[(v + 1) % 4];
+      p(1, o + 3, 8, 9, c1); p(4, o + 3, 2, 9, "#f0c544"); p(1, o + 6, 8, 2, "#f0c544");
+      p(8, o + 6, 7, 7, c2); p(11, o + 6, 1, 7, "#f2f2f2"); p(8, o + 9, 7, 1, "#f2f2f2");
+      p(5, o - 1, 7, 5, "#4caf6a"); p(8, o - 1, 1, 5, "#d63c3c");
+      break;
+    }
+    case "globe":
+      p(3, o + 8, 10, 6, "#6e4429"); p(4, o + 6, 8, 3, "#5a3a24");
+      for (let y = 0; y < 10; y++) { const w = Math.round(5 * Math.sqrt(1 - ((y - 5) / 5.2) ** 2)); p(8 - w, o - 3 + y, w * 2, 1, "#bfe3ff"); }
+      p(6, o + 3, 4, 3, "#ffffff"); p(7, o + 1, 2, 3, "#24704d"); p(5, o - 1, 1, 1, "#ffffff"); p(10, o, 1, 1, "#ffffff");
+      break;
+    case "bear": {
+      const bc = v ? "#f2ead8" : "#a87446";
+      p(4, o + 4, 8, 9, bc); p(3, o - 2, 10, 7, bc); p(3, o - 4, 3, 3, bc); p(10, o - 4, 3, 3, bc);
+      p(6, o, 1, 1, "#222"); p(9, o, 1, 1, "#222"); p(7, o + 2, 2, 1, "#3a2416"); p(5, o + 6, 6, 1, "#d63c3c");
+      p(2, o + 6, 2, 4, bc); p(12, o + 6, 2, 4, bc); p(4, o + 12, 3, 3, bc); p(9, o + 12, 3, 3, bc);
+      break;
+    }
+    case "window":
+      p(2, o - 2, 28, 16, "#f2ead8"); p(4, o, 24, 12, "#2b3f66"); p(15, o, 2, 12, "#f2ead8");
+      break;
+  }
+  return outlineCanvas(c);
+}
+
+// ---------- реестр объектов ----------
+const spriteCache = new Map();
+function cached(key, fn) {
+  let s = spriteCache.get(key);
+  if (!s) { s = fn(); spriteCache.set(key, s); }
+  return s;
+}
+
+// fp — размер подножия в тайлах; spr(o) -> canvas; ox/oy — смещение спрайта от подножия
+export const OBJ = {
+  pine: { fp: [1, 1], spr: (o) => cached("pine" + o.v + "_" + (o.seed % 6), () => pineSprite(o.v, o.seed % 6 + 1)) },
+  bush: { fp: [1, 1], spr: (o) => cached("bush" + (o.seed % 5), () => bushSprite(o.seed % 5 + 3)) },
+  rock: { fp: [1, 1], spr: (o) => cached("rock" + (o.seed % 4), () => rockSprite(o.seed % 4 + 9, false)) },
+  boulder: { fp: [2, 1], spr: (o) => cached("boulder" + (o.seed % 3), () => rockSprite(o.seed % 3 + 19, true)) },
+  building: { fp: null, spr: (o) => cached("bld" + o.key, () => buildingSprite(o)) },
+  lamp: { fp: [1, 1], spr: () => cached("lamp", lampSprite), light: (o) => [{ x: o.px + 8, y: o.py - 18, r: 52, c: "255,196,118", night: true }] },
+  bench: { fp: [2, 1], spr: (o) => cached("bench", () => benchSprite(0)), sit: true },
+  fence: { fp: [1, 1], spr: () => cached("fenceH", () => fenceSprite(false)) },
+  fencev: { fp: [1, 1], spr: () => cached("fenceV", () => fenceSprite(true)) },
+  board: { fp: [1, 1], spr: () => cached("boardH", () => boardSprite(false)) },
+  boardv: { fp: [1, 1], spr: () => cached("boardV", () => boardSprite(true)) },
+  xtree: { fp: [3, 2], spr: () => cached("xtree", xtreeSprite) },
+  snowman: { fp: [1, 1], spr: (o) => cached("snowman" + (o.seed % 3), () => snowmanSprite(o.seed % 3)) },
+  stall: { fp: [3, 2], spr: (o) => cached("stall" + (o.seed % 4), () => stallSprite(o.seed % 4)), light: (o) => [{ x: o.px + 25, y: o.py - 6, r: 30, c: "255,200,120", night: true }] },
+  station: { fp: [6, 3], spr: () => cached("station", stationSprite), light: (o) => [{ x: o.px + 30, y: o.py + 10, r: 60, c: "200,230,255", night: true }, { x: o.px + 70, y: o.py + 10, r: 60, c: "200,230,255", night: true }] },
+  kota: { fp: [3, 2], spr: (o) => cached("kota" + (o.seed % 3), () => kotaSprite(o.seed % 3)), light: (o) => [{ x: o.px + 24, y: o.py + 14, r: 26, c: "255,170,80", night: true }], smoke: (o) => [o.px + 24, o.py - 28] },
+  campfire: { fp: [1, 1], spr: () => cached("campfire", campfireSprite), light: (o) => [{ x: o.px + 8, y: o.py + 4, r: 70, c: "255,150,60", flicker: true }], fire: true, warm: true },
+  telescope: { fp: [1, 1], spr: () => cached("telescope", telescopeSprite) },
+  woodpile: { fp: [2, 1], spr: () => cached("woodpile", woodpileSprite) },
+  sleigh: { fp: [2, 1], spr: () => cached("sleigh", sleighSprite) },
+  kennel: { fp: [2, 1], spr: () => cached("kennel", kennelSprite) },
+  sign: { fp: [1, 1], spr: () => cached("sign", signSprite) },
+  icehole: { fp: [1, 1], spr: () => cached("icehole", iceholeSprite), flat: true, nosolid: true },
+  pillar: { fp: [1, 1], spr: () => cached("pillar", trackPillarSprite), nosolid: true },
+  counter: { fp: null, spr: (o) => cached("counter" + o.w + "_" + (o.v || 0), () => counterSprite(o.w, o.v || 0)) },
+  shelfI: { fp: [2, 1], spr: (o) => cached("shelfI" + (o.v || ""), () => shelfSprite(o.v, 5)) },
+  menuboard: { fp: [1, 1], spr: () => cached("menuboard", menuBoardSprite), nosolid: true, flat: true },
+};
+for (const id of Object.keys(FURN)) {
+  const f = FURN[id];
+  OBJ["f_" + id] = {
+    fp: [f.w, f.h],
+    furn: id,
+    flat: !!f.flat,
+    nosolid: !!f.flat,
+    sit: id === "chair" || id === "sofa" || id === "armchair",
+    sleep: id === "bed",
+    spr: (o) => cached("f_" + id + "_" + (o.v || 0), () => furnSprite(id, o.v || 0)),
+    light: f.light
+      ? (o) => [{ x: o.px + f.w * 8, y: o.py + (id === "lamp" ? -10 : id === "fireplace" ? 6 : 0), r: id === "fireplace" ? 64 : 44, c: id === "fireplace" ? "255,150,60" : id === "xtree" ? "255,220,160" : "255,214,140", flicker: id === "fireplace" }]
+      : null,
+    fire: id === "fireplace",
+    warm: id === "fireplace",
+  };
+}
+export function furnIcon(id, v = 0) {
+  const f = FURN[id];
+  return OBJ["f_" + id].spr({ v, w: f.w });
+}
+
+export function objSprite(o) {
+  const def = OBJ[o.type];
+  return def.spr(o);
+}
+
+// ---------- карта ----------
+export class MapBuilder {
+  constructor(id, w, h, base = T.SNOW) {
+    this.id = id;
+    this.w = w; this.h = h;
+    this.tiles = new Uint8Array(w * h).fill(base);
+    this.occ = new Uint8Array(w * h);
+    this.objects = [];
+    this.interacts = [];
+    this.labels = [];
+    this.decals = [];
+    this.seed = 1;
+  }
+  inb(x, y) { return x >= 0 && y >= 0 && x < this.w && y < this.h; }
+  get(x, y) { return this.inb(x, y) ? this.tiles[y * this.w + x] : T.ROCK; }
+  set(x, y, t) { if (this.inb(x, y)) this.tiles[y * this.w + x] = t; }
+  rect(x, y, w, h, t) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.set(i, j, t); }
+  ellipse(cx, cy, rx, ry, t) {
+    for (let j = Math.floor(cy - ry); j <= cy + ry; j++) for (let i = Math.floor(cx - rx); i <= cx + rx; i++) {
+      if (((i + 0.5 - cx) / rx) ** 2 + ((j + 0.5 - cy) / ry) ** 2 <= 1) this.set(i, j, t);
+    }
+  }
+  path(points, wdt, t) {
+    for (let k = 0; k < points.length - 1; k++) {
+      const [x0, y0] = points[k], [x1, y1] = points[k + 1];
+      const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+      for (let s = 0; s <= n; s++) {
+        const x = Math.round(x0 + ((x1 - x0) * s) / n), y = Math.round(y0 + ((y1 - y0) * s) / n);
+        this.rect(x - Math.floor(wdt / 2), y - Math.floor(wdt / 2), wdt, wdt, t);
+      }
+    }
+  }
+  isFree(x, y, w, h) {
+    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
+      if (!this.inb(i, j) || this.occ[j * this.w + i]) return false;
+    }
+    return true;
+  }
+  mark(x, y, w, h, v = 1) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (this.inb(i, j)) this.occ[j * this.w + i] = v; }
+  reserve(x, y, w, h) { this.mark(x, y, w, h, 2); }
+
+  add(type, x, y, props = {}) {
+    const def = OBJ[type];
+    const o = { type, x, y, seed: this.seed++, ...props };
+    const fp = def.fp || [o.w || 1, o.h || 1];
+    o.fw = fp[0]; o.fh = fp[1];
+    o.px = x * TILE; o.py = y * TILE;
+    this.objects.push(o);
+    if (!def.flat || !def.nosolid) this.mark(x, y, o.fw, o.fh, def.nosolid ? 2 : 1);
+    return o;
+  }
+
+  building(kind, x, y, w, props = {}) {
+    const o = this.add("building", x, y, { kind, w, h: 3, key: `${this.id}_${x}_${y}`, ...props });
+    const dx = x + Math.floor(w / 2);
+    o.door = { tx: dx, ty: y + 3 };
+    this.reserve(dx, y + 3, 1, 1);
+    return o;
+  }
+
+  scatter(type, n, x0, y0, x1, y1, cond, props = () => ({})) {
+    const r = rng(this.seed * 31 + n);
+    let placed = 0, tries = 0;
+    while (placed < n && tries < n * 30) {
+      tries++;
+      const x = Math.floor(x0 + r() * (x1 - x0)), y = Math.floor(y0 + r() * (y1 - y0));
+      if (!this.isFree(x, y, 1, 1)) continue;
+      if (cond && !cond(this.get(x, y), x, y)) continue;
+      this.add(type, x, y, props(r));
+      placed++;
+    }
+  }
+
+  interact(tx, ty, kind, label, data = {}, r = 14) {
+    this.interacts.push({ x: tx * TILE + 8, y: ty * TILE + 8, tx, ty, kind, label, r, ...data });
+  }
+  label(tx, ty, text) { this.labels.push({ x: tx * TILE, y: ty * TILE, text }); }
+
+  build(extra = {}) {
+    const solid = new Uint8Array(this.w * this.h);
+    for (let i = 0; i < solid.length; i++) solid[i] = SOLID_TILES.has(this.tiles[i]) || this.occ[i] === 1 ? 1 : 0;
+    const map = {
+      id: this.id, w: this.w, h: this.h, tiles: this.tiles, solid, objects: this.objects,
+      interacts: this.interacts, labels: this.labels, decals: this.decals, ...extra,
+    };
+    for (const o of map.objects) prepareObject(o);
+    map.ground = renderGround(map);
+    return map;
+  }
+}
+
+export function makeObject(type, x, y, props = {}) {
+  const def = OBJ[type];
+  const o = { type, x, y, seed: x * 7 + y * 13, ...props };
+  const fp = def.fp || [o.w || 1, o.h || 1];
+  o.fw = fp[0]; o.fh = fp[1];
+  o.px = x * TILE; o.py = y * TILE;
+  return prepareObject(o);
+}
+
+export function prepareObject(o) {
+  const def = OBJ[o.type];
+  o.sprite = def.spr(o);
+  const sw = o.sprite.width, sh = o.sprite.height;
+  const fpw = o.fw * TILE, fph = o.fh * TILE;
+  if (o.type === "building") {
+    o.sx = o.px - 4; o.sy = o.py + fph - sh;
+  } else if (def.flat) {
+    o.sx = o.px + Math.round((fpw - sw) / 2); o.sy = o.py + Math.round((fph - sh) / 2);
+  } else {
+    o.sx = o.px + Math.round((fpw - sw) / 2); o.sy = o.py + fph - sh + (o.type === "pine" || o.type === "lamp" || o.type === "snowman" || o.type === "telescope" || o.type === "sign" ? 2 : 0);
+    if (o.type === "counter") o.sy = o.py + fph - sh + 6;
+    if (o.type === "menuboard") { o.sx = o.px; o.sy = o.py - 2; }
+  }
+  o.sortY = def.flat ? -1e9 : o.py + fph;
+  if (o.type === "pillar") o.sortY = o.py + fph;
+  o.lights = def.light ? def.light(o) : [];
+  if (o.type === "building") {
+    o.lights = (o._windows || []).map(([wx, wy, ww, wh]) => ({ x: o.sx + wx + ww / 2, y: o.sy + wy + wh / 2 + 6, r: 34, c: "255,200,120", night: true }));
+    if (o._chimney) o.smoke = [o.sx + o._chimney[0], o.sy + o._chimney[1]];
+  }
+  if (def.smoke) o.smoke = def.smoke(o);
+  if (o.type === "xtree") o.lights = (o.sprite._lights || []).map(([lx, ly], i) => ({ x: o.sx + lx, y: o.sy + ly, r: 10, c: ["255,80,80", "255,220,90", "90,160,255", "255,120,220"][i % 4], blink: i }));
+  return o;
+}
+
+// ---------- пре-рендер земли ----------
+export function renderGround(map) {
+  const [c, ctx] = makeCanvas(map.w * TILE, map.h * TILE);
+  const p = P(ctx);
+  const get = (x, y) => (x < 0 || y < 0 || x >= map.w || y >= map.h ? -1 : map.tiles[y * map.w + x]);
+  const wallC = map.wallColor || "#c9a27a";
+  for (let y = 0; y < map.h; y++) {
+    for (let x = 0; x < map.w; x++) {
+      const t = get(x, y);
+      const X = x * TILE, Y = y * TILE;
+      const h = (i) => hash2(x, y, i);
+      switch (t) {
+        case T.SNOW:
+        case T.DEEP: {
+          p(X, Y, 16, 16, t === T.DEEP ? "#dde8f5" : "#eaf1fa");
+          for (let i = 0; i < 6; i++) p(X + Math.floor(h(i) * 15), Y + Math.floor(h(i + 9) * 15), 2, 1, "#d6e2f0");
+          for (let i = 0; i < 3; i++) p(X + Math.floor(h(i + 20) * 16), Y + Math.floor(h(i + 30) * 16), 1, 1, "#ffffff");
+          if (h(50) < 0.08) p(X + Math.floor(h(51) * 14), Y + Math.floor(h(52) * 14), 1, 1, "#bfe3ff");
+          if (h(53) < 0.15) { const sx = X + Math.floor(h(54) * 10), sy = Y + Math.floor(h(55) * 12); p(sx, sy, 6, 2, "#f6faff"); p(sx + 1, sy + 2, 5, 1, "#d6e2f0"); }
+          break;
+        }
+        case T.PATH: {
+          p(X, Y, 16, 16, "#cfd8e4");
+          for (let i = 0; i < 8; i++) p(X + Math.floor(h(i) * 15), Y + Math.floor(h(i + 9) * 15), 2, 1, "#b9c4d3");
+          for (let i = 0; i < 3; i++) p(X + Math.floor(h(i + 40) * 15), Y + Math.floor(h(i + 41) * 15), 1, 1, "#a8917a");
+          break;
+        }
+        case T.PLAZA: {
+          p(X, Y, 16, 16, "#c2cad6");
+          for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+            const off = j % 2 ? 2 : 0;
+            const col = h(i + j * 4) < 0.5 ? "#9aa4b4" : "#a9b2c1";
+            p(X + i * 4 + off, Y + j * 4, 3, 3, col);
+            p(X + i * 4 + off, Y + j * 4, 3, 1, "#b8c0cd");
+          }
+          if (h(60) < 0.4) p(X + Math.floor(h(61) * 12), Y + Math.floor(h(62) * 12), 4, 2, "#eef4fb");
+          break;
+        }
+        case T.ICE: {
+          p(X, Y, 16, 16, "#a9d9f2");
+          for (let i = 0; i < 3; i++) {
+            const sx = Math.floor(h(i) * 16), sy = Math.floor(h(i + 5) * 16);
+            for (let k = 0; k < 5; k++) p(X + ((sx + k) % 16), Y + ((sy + k) % 16), 1, 1, "#d2efff");
+          }
+          if (h(70) < 0.2) p(X + Math.floor(h(71) * 12), Y + Math.floor(h(72) * 14), 4, 1, "#8cc4e4");
+          if (h(73) < 0.3) p(X + Math.floor(h(74) * 15), Y + Math.floor(h(75) * 15), 1, 1, "#ffffff");
+          break;
+        }
+        case T.ROCK: {
+          p(X, Y, 16, 16, "#6b7486");
+          for (let i = 0; i < 5; i++) p(X + Math.floor(h(i) * 13), Y + Math.floor(h(i + 7) * 13), 3, 2, h(i + 3) < 0.5 ? "#5a6273" : "#7d8698");
+          if (get(x, y - 1) !== T.ROCK && get(x, y - 1) !== T.SKY) { p(X, Y, 16, 5, "#f2f7ff"); p(X, Y + 5, 16, 1, "#c8d4e4"); for (let i = 0; i < 4; i++) p(X + Math.floor(h(i + 30) * 15), Y + 5, 2, 1 + Math.floor(h(i + 31) * 3), "#f2f7ff"); }
+          if (get(x, y + 1) !== T.ROCK) { p(X, Y + 13, 16, 3, "#4a5262"); }
+          if (h(80) < 0.25) p(X + Math.floor(h(81) * 10), Y + 6 + Math.floor(h(82) * 6), 5, 2, "#f2f7ff");
+          break;
+        }
+        case T.STAIRS: {
+          p(X, Y, 16, 16, "#9aa3b0");
+          for (let j = 0; j < 16; j += 4) { p(X, Y + j, 16, 3, "#b8c0cc"); p(X, Y + j + 3, 16, 1, "#6b7486"); p(X + 2 + Math.floor(h(j) * 10), Y + j, 4, 1, "#ffffff"); }
+          break;
+        }
+        case T.WOOD: {
+          const dark = map.interior ? "#8a5a3b" : "#8a6448";
+          p(X, Y, 16, 16, dark);
+          for (let j = 0; j < 16; j += 4) {
+            p(X, Y + j, 16, 1, map.interior ? "#74492f" : "#6e4f38");
+            const seam = Math.floor(h(j) * 16);
+            p(X + seam, Y + j, 1, 4, map.interior ? "#6a4229" : "#6e4f38");
+            p(X + Math.floor(h(j + 1) * 14), Y + j + 2, 2, 1, map.interior ? "#9a6a48" : "#9a7458");
+          }
+          if (!map.interior && h(90) < 0.4) p(X + Math.floor(h(91) * 10), Y + Math.floor(h(92) * 12), 6, 2, "#f2f7ff");
+          break;
+        }
+        case T.CHECKER: {
+          for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) p(X + i * 8, Y + j * 8, 8, 8, (i + j + x + y) % 2 ? "#f2ead8" : "#3a4a5a");
+          break;
+        }
+        case T.HIDE: {
+          p(X, Y, 16, 16, "#6e5a44");
+          for (let i = 0; i < 6; i++) p(X + Math.floor(h(i) * 14), Y + Math.floor(h(i + 7) * 14), 3, 1, "#7d684f");
+          break;
+        }
+        case T.DOOR: {
+          p(X, Y, 16, 16, map.floorBase || "#8a5a3b");
+          p(X + 1, Y + 2, 14, 12, "#a33a2f"); p(X + 2, Y + 3, 12, 10, "#c0503f");
+          for (let i = 0; i < 6; i++) p(X + 3 + i * 2, Y + 5, 1, 6, "#a33a2f");
+          break;
+        }
+        case T.WALL: {
+          p(X, Y, 16, 16, wallC);
+          const above = get(x, y - 1);
+          if (above !== T.WALL) { p(X, Y, 16, 4, "#3b2c25"); p(X, Y + 4, 16, 1, "#5a4436"); }
+          for (let i = 0; i < 16; i += 4) p(X + i + (map.wallPattern ? 2 : 0), Y + 6, 1, 1, shade(wallC, -0.12));
+          for (let i = 0; i < 16; i += 4) p(X + i, Y + 11, 1, 1, shade(wallC, -0.12));
+          if (get(x, y + 1) !== T.WALL && get(x, y + 1) !== T.BORDER) { p(X, Y + 10, 16, 6, "#7a4e33"); p(X, Y + 10, 16, 1, "#a87446"); p(X, Y + 15, 16, 1, "#4a2e1e"); }
+          break;
+        }
+        case T.BORDER: {
+          p(X, Y, 16, 16, "#2a1f1a");
+          p(X, Y, 16, 1, "#3b2c25");
+          break;
+        }
+        case T.SKY: break;
+        default: p(X, Y, 16, 16, "#ff00ff");
+      }
+      // мягкие края снега на дорожках/льду
+      if (t === T.PATH || t === T.PLAZA || t === T.ICE || t === T.STAIRS) {
+        const snowy = (tt) => tt === T.SNOW || tt === T.DEEP;
+        if (snowy(get(x, y - 1))) for (let i = 0; i < 16; i += 2) p(X + i, Y, 2, 1 + Math.floor(h(i + 100) * 3), "#eaf1fa");
+        if (snowy(get(x, y + 1))) for (let i = 0; i < 16; i += 2) { const d = 1 + Math.floor(h(i + 120) * 2); p(X + i, Y + 16 - d, 2, d, "#eaf1fa"); }
+        if (snowy(get(x - 1, y))) for (let i = 0; i < 16; i += 2) p(X, Y + i, 1 + Math.floor(h(i + 140) * 3), 2, "#eaf1fa");
+        if (snowy(get(x + 1, y))) for (let i = 0; i < 16; i += 2) { const d = 1 + Math.floor(h(i + 160) * 2); p(X + 16 - d, Y + i, d, 2, "#eaf1fa"); }
+        if (t === T.ICE) {
+          if (get(x, y - 1) !== T.ICE) p(X, Y, 16, 1, "#ffffff");
+          if (get(x, y + 1) !== T.ICE) p(X, Y + 15, 16, 1, "#7fb4d8");
+        }
+      }
+    }
+  }
+  // декали
+  for (const d of map.decals || []) {
+    if (d.type === "arctic") {
+      for (let x = d.x0 * TILE; x < d.x1 * TILE; x += 8) p(x, d.y * TILE + 7, 5, 2, "#3d7fd9");
+    }
+    if (d.type === "shadow") shadowEllipse(ctx, d.x, d.y, d.rx, d.ry, d.a);
+  }
+  // тени под объектами
+  for (const o of map.objects) {
+    if (OBJ[o.type].flat) continue;
+    const cx = o.px + (o.fw * TILE) / 2, cy = o.py + o.fh * TILE - 2;
+    if (o.type === "pine") shadowEllipse(ctx, cx + 2, cy, 9 + o.v * 2, 3, 0.18);
+    else if (o.type === "building") shadowEllipse(ctx, cx + 4, cy + 3, o.fw * 8 + 2, 4, 0.2);
+    else if (o.type !== "pillar") shadowEllipse(ctx, cx + 1, cy, Math.max(4, o.fw * 6), 2, 0.15);
+  }
+  // плоские объекты пишем прямо в землю
+  for (const o of map.objects) {
+    if (!OBJ[o.type].flat || OBJ[o.type].furn) continue;
+    ctx.drawImage(o.sprite, o.sx, o.sy);
+  }
+  return c;
+}
+
+export function isSolid(map, px, py) {
+  const tx = Math.floor(px / TILE), ty = Math.floor(py / TILE);
+  if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) return true;
+  return map.solid[ty * map.w + tx] === 1;
+}
+export function tileAt(map, px, py) {
+  const tx = Math.floor(px / TILE), ty = Math.floor(py / TILE);
+  if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) return -1;
+  return map.tiles[ty * map.w + tx];
+}
+
+export { mix };

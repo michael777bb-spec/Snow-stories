@@ -1,0 +1,274 @@
+// Snow Stories — сервер мультиплеера.
+// Cloudflare Worker отдаёт статику из /public, а каждая карта — это отдельная
+// комната (Durable Object) с WebSocket-подключениями. Максимум 10 игроков на карту.
+
+import { DurableObject } from "cloudflare:workers";
+
+const ROOMS = ["amela", "aurora", "winterfell"];
+const MAX_PLAYERS = 10;
+const MAX_MSG = 16 * 1024;
+const ID_RE = /^[a-z0-9_:-]{1,32}$/i;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (url.pathname === "/api/rooms") {
+      const out = {};
+      await Promise.all(
+        ROOMS.map(async (r) => {
+          try {
+            const stub = env.ROOMS.get(env.ROOMS.idFromName(r));
+            const res = await stub.fetch("https://room/count");
+            out[r] = (await res.json()).count;
+          } catch {
+            out[r] = 0;
+          }
+        })
+      );
+      return Response.json({ rooms: out, max: MAX_PLAYERS, now: Date.now() }, {
+        headers: { "cache-control": "no-store" },
+      });
+    }
+
+    const m = url.pathname.match(/^\/ws\/([a-z]+)$/);
+    if (m) {
+      const room = m[1];
+      if (!ROOMS.includes(room)) return new Response("unknown room", { status: 404 });
+      if (request.headers.get("Upgrade") !== "websocket") {
+        return new Response("expected websocket", { status: 426 });
+      }
+      const stub = env.ROOMS.get(env.ROOMS.idFromName(room));
+      return stub.fetch(request);
+    }
+
+    return env.ASSETS.fetch(request);
+  },
+};
+
+// ---------- helpers ----------
+const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+const num = (v, lo, hi, d = 0) => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return d;
+  return Math.min(hi, Math.max(lo, n));
+};
+
+function cleanLook(look) {
+  const out = {};
+  if (!look || typeof look !== "object") return out;
+  for (const [k, v] of Object.entries(look)) {
+    if (Object.keys(out).length >= 20) break;
+    if (!/^[a-zA-Z]{1,16}$/.test(k)) continue;
+    if (typeof v === "number" && Number.isFinite(v)) out[k] = Math.round(v);
+    else if (typeof v === "string") out[k] = v.slice(0, 24);
+  }
+  return out;
+}
+
+function cleanLayout(layout) {
+  if (!Array.isArray(layout)) return [];
+  return layout.slice(0, 60).flatMap((it) => {
+    if (!it || typeof it !== "object") return [];
+    const t = str(it.t, 24);
+    if (!/^[a-z0-9_]+$/.test(t)) return [];
+    return [{ t, x: num(it.x, 0, 40) | 0, y: num(it.y, 0, 40) | 0, v: num(it.v, 0, 9) | 0 }];
+  });
+}
+
+// ---------- комната ----------
+export class GameRoom extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sessions = new Map(); // ws -> session
+    this.houses = new Map(); // houseId -> { owner, name, layout }
+    this.nextId = 1;
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/count") {
+      return Response.json({ count: this.sessions.size });
+    }
+
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    server.accept();
+
+    if (this.sessions.size >= MAX_PLAYERS) {
+      server.send(JSON.stringify({ t: "full", max: MAX_PLAYERS }));
+      server.close(4001, "room full");
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    const s = {
+      ws: server,
+      id: null,
+      name: "",
+      look: {},
+      x: 0, y: 0, d: 0, m: 0, sc: "out", a: "", h: "",
+      house: null,
+      lastChat: 0,
+      joinedAt: Date.now(),
+    };
+    this.sessions.set(server, s);
+
+    const helloTimer = setTimeout(() => {
+      if (!s.id) try { server.close(4002, "no hello"); } catch {}
+    }, 15000);
+
+    server.addEventListener("message", (ev) => {
+      try {
+        if (typeof ev.data !== "string" || ev.data.length > MAX_MSG) return;
+        const msg = JSON.parse(ev.data);
+        this.onMessage(s, msg);
+      } catch {
+        /* битое сообщение — игнорируем */
+      }
+    });
+    const bye = () => {
+      clearTimeout(helloTimer);
+      this.onClose(s);
+    };
+    server.addEventListener("close", bye);
+    server.addEventListener("error", bye);
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  publicPlayer(s) {
+    return { id: s.id, name: s.name, look: s.look, x: s.x, y: s.y, d: s.d, m: s.m, sc: s.sc, a: s.a, h: s.h };
+  }
+
+  send(s, obj) {
+    try { s.ws.send(JSON.stringify(obj)); } catch {}
+  }
+
+  broadcast(obj, except) {
+    const data = JSON.stringify(obj);
+    for (const s of this.sessions.values()) {
+      if (!s.id || s === except) continue;
+      try { s.ws.send(data); } catch {}
+    }
+  }
+
+  housesSnapshot() {
+    const out = {};
+    for (const [id, h] of this.houses) out[id] = h;
+    return out;
+  }
+
+  releaseHouse(s) {
+    if (!s.house) return;
+    const id = s.house;
+    s.house = null;
+    const h = this.houses.get(id);
+    if (h && h.owner === s.id) {
+      this.houses.delete(id);
+      this.broadcast({ t: "house", house: id, owner: null });
+    }
+  }
+
+  onMessage(s, msg) {
+    if (!msg || typeof msg.t !== "string") return;
+
+    if (msg.t === "hello") {
+      if (s.id) return;
+      s.id = this.nextId++;
+      s.name = str(msg.name, 16).trim() || "Путник";
+      s.look = cleanLook(msg.look);
+      s.x = num(msg.x, 0, 5000);
+      s.y = num(msg.y, 0, 5000);
+      s.sc = str(msg.sc, 32) || "out";
+      const players = [];
+      for (const o of this.sessions.values()) if (o.id && o !== s) players.push(this.publicPlayer(o));
+      this.send(s, { t: "welcome", id: s.id, now: Date.now(), players, houses: this.housesSnapshot(), max: MAX_PLAYERS });
+      this.broadcast({ t: "join", p: this.publicPlayer(s) }, s);
+      return;
+    }
+    if (!s.id) return;
+
+    switch (msg.t) {
+      case "s": {
+        s.x = num(msg.x, 0, 5000);
+        s.y = num(msg.y, 0, 5000);
+        s.d = num(msg.d, 0, 3) | 0;
+        s.m = msg.m ? 1 : 0;
+        s.sc = str(msg.sc, 32) || "out";
+        s.a = str(msg.a, 12);
+        s.h = str(msg.h, 16);
+        this.broadcast({ t: "s", id: s.id, x: s.x, y: s.y, d: s.d, m: s.m, sc: s.sc, a: s.a, h: s.h }, s);
+        break;
+      }
+      case "chat": {
+        const now = Date.now();
+        if (now - s.lastChat < 600) return;
+        s.lastChat = now;
+        const text = str(msg.text, 140).replace(/[\u0000-\u001f]/g, "").trim();
+        if (!text) return;
+        this.broadcast({ t: "chat", id: s.id, name: s.name, text, me: !!msg.me, sc: s.sc, ts: now }, s);
+        break;
+      }
+      case "look": {
+        s.look = cleanLook(msg.look);
+        s.name = str(msg.name, 16).trim() || s.name;
+        this.broadcast({ t: "look", id: s.id, look: s.look, name: s.name }, s);
+        break;
+      }
+      case "claim": {
+        const house = str(msg.house, 32);
+        if (!ID_RE.test(house)) return;
+        const cur = this.houses.get(house);
+        if (cur && cur.owner !== s.id) {
+          this.send(s, { t: "err", code: "taken", house });
+          return;
+        }
+        if (s.house && s.house !== house) this.releaseHouse(s);
+        const h = { owner: s.id, name: s.name, layout: cleanLayout(msg.layout) };
+        this.houses.set(house, h);
+        s.house = house;
+        this.broadcast({ t: "house", house, ...h });
+        break;
+      }
+      case "layout": {
+        if (!s.house) return;
+        const h = this.houses.get(s.house);
+        if (!h || h.owner !== s.id) return;
+        h.layout = cleanLayout(msg.layout);
+        this.broadcast({ t: "house", house: s.house, ...h }, s);
+        break;
+      }
+      case "release": {
+        this.releaseHouse(s);
+        break;
+      }
+      case "snow": {
+        this.broadcast({
+          t: "snow", id: s.id, sc: s.sc,
+          x: num(msg.x, 0, 5000), y: num(msg.y, 0, 5000),
+          tx: num(msg.tx, 0, 5000), ty: num(msg.ty, 0, 5000),
+        }, s);
+        break;
+      }
+      case "emote": {
+        const e = str(msg.e, 12);
+        if (!/^[a-z]+$/.test(e)) return;
+        this.broadcast({ t: "emote", id: s.id, e }, s);
+        break;
+      }
+      case "ping": {
+        this.send(s, { t: "pong", now: Date.now(), c: num(msg.c, 0, 1e15) });
+        break;
+      }
+    }
+  }
+
+  onClose(s) {
+    if (!this.sessions.has(s.ws)) return;
+    this.sessions.delete(s.ws);
+    // Игрок вышел — его дом снова свободен. Обстановка хранится у игрока
+    // и вернётся, когда он заселится в любой другой дом.
+    this.releaseHouse(s);
+    if (s.id) this.broadcast({ t: "leave", id: s.id });
+  }
+}
