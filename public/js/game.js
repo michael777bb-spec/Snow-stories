@@ -213,7 +213,9 @@ export class Game {
       else return;
     }
     if (p.sit) {
-      if (has) { const b = p.sit.back; p.x = b.x; p.y = b.y; p.sit = null; }
+      this.current = null;
+      this.ui.setPrompt("[E] Встати");
+      if (has) this.standUp();
       else return;
     }
     const onIce = tileAt(this.map, p.x, p.y) === T.ICE;
@@ -231,9 +233,11 @@ export class Game {
       p.vx = iv.x * sp; p.vy = iv.y * sp;
     }
     const nx = p.x + p.vx * dt;
-    if (!this.blocked(nx, p.y)) p.x = nx; else p.vx = onIce ? -p.vx * 0.3 : 0;
+    // если персонаж всё-таки оказался внутри препятствия — даём из него выйти
+    const stuck = this.blocked(p.x, p.y);
+    if (stuck || !this.blocked(nx, p.y)) p.x = nx; else p.vx = onIce ? -p.vx * 0.3 : 0;
     const ny = p.y + p.vy * dt;
-    if (!this.blocked(p.x, ny)) p.y = ny; else p.vy = onIce ? -p.vy * 0.3 : 0;
+    if (stuck || !this.blocked(p.x, ny)) p.y = ny; else p.vy = onIce ? -p.vy * 0.3 : 0;
 
     const ax = has ? iv.x : p.vx, ay = has ? iv.y : p.vy;
     if (has || (onIce && Math.hypot(p.vx, p.vy) > 15)) {
@@ -326,6 +330,7 @@ export class Game {
 
   onInteractKey() {
     if (this.build) return;
+    if (this.player.sit) { this.standUp(); return; }
     if (this.jobs.fishing) { this.hookFish(); return; }
     const it = this.current;
     if (!it) return;
@@ -347,9 +352,27 @@ export class Game {
     }
   }
 
+  // встать: возвращаемся туда, откуда сели, или в ближайшую свободную точку рядом
+  standUp() {
+    const p = this.player;
+    if (!p.sit) return;
+    const b = p.sit.back;
+    p.sit = null;
+    if (!this.blocked(b.x, b.y)) { p.x = b.x; p.y = b.y; return; }
+    const ox = p.x, oy = p.y;
+    for (let r = 8; r <= 64; r += 4) {
+      for (let a = 0; a < 16; a++) {
+        const ang = Math.PI / 2 + (a * Math.PI) / 8;
+        const x = ox + Math.cos(ang) * r, y = oy + Math.sin(ang) * r;
+        if (!this.blocked(x, y)) { p.x = x; p.y = y; return; }
+      }
+    }
+  }
+
   sitOn(o) {
     const p = this.player;
-    const back = { x: p.x, y: p.y };
+    if (p.sit) return;
+    const back = this.blocked(p.x, p.y) ? { x: p.x, y: p.y + 12 } : { x: p.x, y: p.y };
     let sx = o.px + o.fw * 8;
     if (o.fw > 1) sx = clamp(p.x, o.px + 8, o.px + o.fw * 16 - 8);
     p.sit = { o, back };

@@ -494,9 +494,9 @@ export class UI {
     set("hud-status", st.map(([i, t]) => `<span class="chip">${ico(i)}${escapeHtml(t)}</span>`).join(""), true);
     // подпись основной сенсорной кнопки
     if (IS_TOUCH) {
-      const lbl = g.cutscene ? "Далі" : g.current ? shortPrompt(g.promptFor(g.current)) : g.jobs.fishing ? "Підсікти" : "Дія";
+      const lbl = g.cutscene ? "Далі" : g.player.sit ? "Встати" : g.current ? shortPrompt(g.promptFor(g.current)) : g.jobs.fishing ? "Підсікти" : "Дія";
       set("t-e-label", lbl);
-      const has = !!(g.current || g.cutscene || g.jobs.fishing);
+      const has = !!(g.current || g.cutscene || g.jobs.fishing || g.player.sit);
       if (c.tHas !== has) { c.tHas = has; $("#t-e").classList.toggle("ready", has); }
     }
     // мини-карта (≈12 раз в секунду)
