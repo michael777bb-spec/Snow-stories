@@ -455,25 +455,23 @@ const NPC_LOOKS = {
 // scene "train:<звідки>:<номер рейсу>" — однаковий для всіх пасажирів одного рейсу.
 // Справжній вагон: кабіна машиніста | салон з рядами крісел і проходом | тамбур з титаном і туалетом
 function buildTrainCar(scene) {
-  const from = scene.split(":")[1] || "amela";
-  const W = 27, H = 9;
+  const [, from, idx] = scene.split(":");
+  const W = 24, H = 9;
   const b = newBuilder("train_" + from, W, H);
   b.rect(0, 0, W, H, T.TFLOOR);
   b.rect(0, 0, W, 3, T.WALL);
-  b.rect(7, 5, W - 8, 1, T.TCARPET);
+  b.rect(1, 5, W - 2, 1, T.TCARPET);
   b.rect(0, 0, 1, H, T.BORDER); b.rect(W - 1, 0, 1, H, T.BORDER); b.rect(0, H - 1, W, 1, T.BORDER);
-  // ---- кабіна машиніста (окреме відділення в заокругленому носі) ----
-  b.rect(1, 3, 5, 5, T.TCAB);
-  b.rect(1, 3, 1, 5, T.BORDER);           // пульт уздовж лобового скла
-  b.set(2, 3, T.BORDER); b.set(2, 7, T.BORDER); // заокруглення носа
-  b.add("tseat", 3, 5, { face: "left", v: 1 }); // крісло машиніста
-  // стінка кабіни з зачиненими дверима
-  for (const y of [3, 4, 6, 7]) b.add("tpanel", 6, y, { v: 0 });
-  b.add("tpanel", 6, 5, { v: 2 });
-  // ---- салон: у кожному ряду «крісло — столик — крісло» навпроти одне одного ----
+  // передній тамбур: двері в локомотив (кабіна машиніста — окрема частина потяга)
+  b.interact(2, 3, "cabdoor", "Зайти в кабіну машиніста", { to: `traincab:${from}:${idx}` }, 16);
+  for (const px of [3, 19]) {
+    for (const y of [3, 4, 6, 7]) b.add("tpanel", px, y, { v: 0 });
+    b.add("tdoor", px, 5);
+  }
+  // салон: у кожному ряду «крісло — столик — крісло» навпроти одне одного
   const groups = [];
   for (let g = 0; g < 5; g++) {
-    const x = 7 + g * 3;
+    const x = 4 + g * 3;
     groups.push(x);
     for (const y of [3, 6]) {
       b.add("tseat", x, y, { face: "right" }); b.add("tseat", x, y + 1, { face: "right" });
@@ -481,11 +479,9 @@ function buildTrainCar(scene) {
       b.add("tseat", x + 2, y, { face: "left" }); b.add("tseat", x + 2, y + 1, { face: "left" });
     }
   }
-  // ---- тамбур: перегородка з розсувними дверима, титан, вихід ----
-  for (const y of [3, 4, 6, 7]) b.add("tpanel", 22, y, { v: 0 });
-  b.add("tdoor", 22, 5);
-  b.add("ttitan", 23, 3);
-  const dx = 24;
+  // задній тамбур: титан, провідниця, вихід на перон
+  b.add("ttitan", 20, 3);
+  const dx = 21;
   b.set(dx, H - 1, T.DOOR); b.reserve(dx, H - 2, 1, 1);
   b.interact(dx, H - 1, "exit", "Вийти на перон", {}, 12);
   return b.build({
@@ -494,8 +490,31 @@ function buildTrainCar(scene) {
     wallColor: "#e3e7ee",
     spawn: { x: dx * TILE + 8, y: (H - 2) * TILE + 8 },
     npcSpawns: [
-      { kind: "person", x: 24 * TILE + 8, y: 4 * TILE + 10, look: NPC_LOOKS.conductor, name: "Провідниця Галина", static: true, talk: "conductor" },
-      { kind: "person", x: 3 * TILE + 8, y: 5 * TILE + 12, look: NPC_LOOKS.driver, name: "Машиніст Тарас", static: true, talk: "driver", sit: true, dir: 1 },
+      { kind: "person", x: 21 * TILE + 8, y: 4 * TILE + 10, look: NPC_LOOKS.conductor, name: "Провідниця Галина", static: true, talk: "conductor" },
+    ],
+  });
+}
+
+// кабіна машиніста — окрема частина потяга (локомотив) із заокругленим носом
+function buildTrainCab(scene) {
+  const [, from, idx] = scene.split(":");
+  const W = 10, H = 8;
+  const b = newBuilder("traincab_" + from, W, H);
+  b.rect(0, 0, W, H, T.TCAB);
+  b.rect(0, 0, W, 3, T.WALL);
+  b.rect(0, 0, 1, H, T.BORDER); b.rect(W - 1, 0, 1, H, T.BORDER); b.rect(0, H - 1, W, 1, T.BORDER);
+  b.rect(1, 3, 1, 4, T.BORDER);                  // пульт уздовж носа
+  b.set(2, 3, T.BORDER); b.set(2, 6, T.BORDER);   // заокруглення
+  b.add("tseat", 3, 4, { face: "left", v: 1 });  // крісло машиніста
+  b.add("tseat", 3, 5, { face: "left", v: 1 });  // крісло помічника — можна сісти
+  b.interact(8, 3, "cabback", "Повернутися у вагон", { to: `train:${from}:${idx}` }, 16);
+  return b.build({
+    name: "Кабіна машиніста",
+    interior: "train", train: { from, cab: true },
+    wallColor: "#d8dde6",
+    spawn: { x: 8 * TILE + 8, y: 4 * TILE + 8 },
+    npcSpawns: [
+      { kind: "person", x: 3 * TILE + 8, y: 4 * TILE + 12, look: NPC_LOOKS.driver, name: "Машиніст Тарас", static: true, talk: "driver", sit: true, dir: 1 },
     ],
   });
 }
@@ -706,6 +725,7 @@ export function buildInterior(scene, houseInfo) {
   const [kind, key] = scene.split(":");
   if (kind === "forest") return buildForest(key);
   if (kind === "train") return buildTrainCar(scene);
+  if (kind === "traincab") return buildTrainCab(scene);
   const wallColors = ["#d8c49a", "#b9cfe0", "#e0b8b8", "#c6dcc0", "#e6d6f0", "#f0e0b0"];
   if (kind === "house") {
     const num = houseInfo ? houseInfo.num : 1;
