@@ -626,7 +626,7 @@ export class Game {
     this.dismount(); p.sit = null; p.held = "";
     p.climb = { o, phase: "up", t: 0, back: { x: p.x, y: p.y } };
     sfx("shovel", 0.5);
-    this.ui.toast("Ви лізете на ялинку! E — злізти");
+    this.ui.toast("Ви лізете на ялинку! Гойдайтеся скільки хочете — «Злізти» на кнопці «Дія» (E)");
   }
 
   climbDown() {
@@ -648,8 +648,9 @@ export class Game {
       if (u >= 1) { c.phase = "top"; c.t = 0; p.dir = 0; p.frame = 0; sfx("e_star", 0.6); this.ui.toast("Ви на самій верхівці! Ялинка гойдається"); }
     } else if (c.phase === "top") {
       p.x = top.x; p.y = top.y; p.dir = 0;
+      // гойдаємось скільки завгодно — злізти лише кнопкою «Дія» (E)
       this.ui.setPrompt("[E] Злізти з ялинки");
-      if (has) this.climbDown();
+      void has;
     } else {
       const u = Math.min(1, c.t / 0.7);
       p.x = lerp(top.x, base.x, u); p.y = lerp(top.y, base.y, u * u);
