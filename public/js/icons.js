@@ -335,6 +335,12 @@ export function drawPaperMap(map, s = 4) {
       if (hh(x, y) % 9 === 0) { P(X + 1, Y + 1, 1, 1, PAPER.ink); P(X + 2, Y, 1, 1, PAPER.ink); P(X + 3, Y + 1, 1, 1, PAPER.ink); }
     } else if (t === T.WOOD) {
       P(X, Y, s, s, "#c49a64"); P(X, Y + s - 1, s, 1, "#9a7040");
+    } else if (t === T.RAIL) {
+      P(X, Y, s, s, "#b8a888");
+      if (x % 2 === 0) P(X, Y + 1, 1, s - 2, PAPER.ink);
+      P(X, Y + (y % 2 ? 0 : s - 1), s, 1, PAPER.ink);
+    } else if (t === T.PLATFORM) {
+      P(X, Y, s, s, "#e2d8c0");
     } else if (t === T.PISTE) {
       P(X, Y, s, s, "#fbfdff");
       if (y % 2 === 0) P(X + 1, Y + 1, 1, 1, "#9fc3ef");

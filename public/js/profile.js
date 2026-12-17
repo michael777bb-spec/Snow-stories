@@ -45,7 +45,10 @@ export function normalizeProfile(p) {
     layout: Array.isArray(p.layout) ? p.layout : [],
     history: Array.isArray(p.history) ? p.history.slice(-30) : [],
     houseColor: p.houseColor && typeof p.houseColor === "object" ? p.houseColor : null,
+    // три слоти для збережених нарядів
+    outfits: [0, 1, 2].map((i) => (Array.isArray(p.outfits) && p.outfits[i] && typeof p.outfits[i] === "object" ? p.outfits[i] : null)),
   };
+  if (!["child", "teen", "adult"].includes(out.look.age)) out.look.age = "adult";
   delete out.savedAt;
   // коньки теперь есть у всех с самого начала — возвращаем деньги за купленные
   if (out.inv.skates) {

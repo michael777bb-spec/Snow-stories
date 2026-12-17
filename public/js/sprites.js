@@ -323,7 +323,29 @@ function outline(ctx) {
 }
 
 function lookKey(look) {
-  return [look.skin, look.hair, look.hairColor, look.hat, look.hatColor, look.coat, look.coatColor, look.scarf, look.pants, look.boots, look.glasses, look.g].join(",");
+  return [look.skin, look.hair, look.hairColor, look.hat, look.hatColor, look.coat, look.coatColor, look.scarf, look.pants, look.boots, look.glasses, look.g, look.age].join(",");
+}
+
+// ---------- вік: дитина й підліток нижчі (менше рядів тулуба й ніг, голова та сама) ----------
+const AGE_ROWS = {
+  child: { stand: [15, 17, 19, 22, 24], sit: [18, 20, 22, 25] },
+  teen: { stand: [17, 23], sit: [20] },
+};
+// на скільки пікселів нижча голова (для табличок, емоцій, предметів у руках)
+export function ageDrop(look, sit = false) {
+  const a = AGE_ROWS[look?.age];
+  return a ? (sit ? a.sit : a.stand).length : 0;
+}
+function ageSquash(ctx, rows) {
+  const src = ctx.getImageData(0, 0, CW, CH), out = ctx.createImageData(CW, CH);
+  const skip = new Set(rows);
+  let dy = CH - 1;
+  for (let y = CH - 1; y >= 0 && dy >= 0; y--) {
+    if (skip.has(y)) continue;
+    out.data.set(src.data.subarray(y * CW * 4, (y + 1) * CW * 4), dy * CW * 4);
+    dy--;
+  }
+  ctx.putImageData(out, 0, 0);
 }
 
 export function getCharSprite(look, dir, frame = 0, sit = false, skate = false, wave = 0) {
@@ -342,6 +364,8 @@ export function getCharSprite(look, dir, frame = 0, sit = false, skate = false, 
   } else {
     drawCharInto(ctx, look, dir, frame, sit, skate, wave);
     outline(ctx);
+    const ar = AGE_ROWS[look.age];
+    if (ar) ageSquash(ctx, sit ? ar.sit : ar.stand);
   }
   cache.set(key, c);
   return c;

@@ -121,8 +121,12 @@ export const GLASSES = [
 
 export const DEFAULT_LOOK = {
   skin: 1, hair: 0, hairColor: 2, hat: "pompom", hatColor: 0,
-  coat: "puffer", coatColor: 5, scarf: 3, pants: 11, boots: 12, glasses: "none", g: "m",
+  coat: "puffer", coatColor: 5, scarf: 3, pants: 11, boots: 12, glasses: "none", g: "m", age: "adult",
 };
+// вік персонажа
+export const AGES = [["child", "Дитина"], ["teen", "Підліток"], ["adult", "Дорослий"]];
+// предмети одягу, що входять у «наряд»
+export const OUTFIT_KEYS = ["hat", "hatColor", "coat", "coatColor", "scarf", "pants", "boots", "glasses"];
 
 export function randomLook() {
   const r = Math.random;
@@ -143,7 +147,7 @@ export function randomLook() {
   };
 }
 export function randomLookKeep(prev) {
-  return { ...randomLook(), boots: prev.boots, g: prev.g };
+  return { ...randomLook(), boots: prev.boots, g: prev.g, age: prev.age || "adult" };
 }
 
 // ---------- род: автоматические окончания ----------

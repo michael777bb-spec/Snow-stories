@@ -6,7 +6,7 @@ export const MAP_INFO = {
   amela: {
     name: "Amela",
     sub: "Затишне селище",
-    desc: "Площа з величезною ялинкою, ярмарок, кафе «Кориця», замерзлий ставок. Робота: бариста, прибирання снігу, ковзанка, риболовля, пошта.",
+    desc: "Площа з величезною ялинкою, ярмарок, кафе «Кориця», замерзлий ставок, вокзал із потягом до Northland. Робота: бариста, прибирання снігу, ковзанка, риболовля, пошта.",
     color: "#d63c3c",
   },
   aurora: {
@@ -18,7 +18,7 @@ export const MAP_INFO = {
   winterfell: {
     name: "Northland",
     sub: "",
-    desc: "Зрубні хатинки, саамські коти, олені й хаскі, полярне коло та підлідна риболовля. Робота: бариста, пошта, риболовля, ковзанка на озері, прибирання снігу, олені. Походи в ліс.",
+    desc: "Зрубні хатинки, саамські коти, олені й хаскі, полярне коло та підлідна риболовля. Робота: бариста, пошта, риболовля, ковзанка на озері, прибирання снігу, олені. Походи в ліс. Вокзал — потяг до Amela.",
     color: "#5aa8e8",
   },
 };
@@ -62,6 +62,31 @@ function shopBuilding(b, kind, x, y, name, props = {}) {
   return o;
 }
 
+// вокзал: будівля з годинником, перон (з жовтою смугою біля краю), колія на всю ширину карти
+function station(b, o) {
+  const [px0, py0, px1] = o.platform;
+  b.rect(0, o.railY, b.w, 2, T.RAIL);
+  b.reserve(0, o.railY + 2, b.w, 2); // без ялинок одразу за колією — не закривають потяг
+  b.rect(px0, py0, px1 - px0, o.railY - py0, T.PLATFORM);
+  for (const [wx, wy] of o.walk) b.rect(wx, wy, 2, py0 - wy, T.PATH);
+  b.rect(o.x - 2, o.y + 3, 16, py0 - o.y - 3, T.PATH);
+  const st = b.building("station", o.x, o.y, 12, {
+    sign: "station", wall: o.style === "log" ? "wood" : "cream", style: o.style === "log" ? "log" : undefined, roof: "#2c4a9a", doorW: 22, awning: "#2c4a9a", seed: o.x * 5 + o.y,
+  });
+  b.interact(st.door.tx, st.door.ty, "timetable", "Розклад потягів", {}, 16);
+  b.label(st.door.tx, o.y - 1, o.name);
+  // лавки та ліхтарі на пероні
+  for (let x = px0 + 3; x < px1 - 3; x += 9) {
+    if (Math.abs(x - st.door.tx) < 4) continue;
+    if (b.isFree(x, py0, 2, 1)) b.add("bench", x, py0);
+    if (b.isFree(x + 4, py0, 1, 1)) b.add("lamp", x + 4, py0);
+  }
+  return {
+    y: o.railY * TILE, stopX: o.stopTx * TILE, platformY: (o.railY - 1) * TILE + 6,
+    arrive: { x: (st.door.tx) * TILE + 8, y: (py0 + 1) * TILE + 8 },
+  };
+}
+
 function rinkBoards(b, x0, y0, x1, y1, gaps) {
   const gap = (x, y) => gaps.some(([gx, gy]) => gx === x && gy === y);
   for (let x = x0; x <= x1; x++) {
@@ -96,7 +121,7 @@ function newBuilder(id, w, h) {
 
 // ======================= AMELA =======================
 function buildAmela() {
-  const b = newBuilder("amela", 72, 56);
+  const b = newBuilder("amela", 72, 66);
   // улицы
   b.rect(3, 12, 66, 2, T.PATH);
   b.rect(3, 48, 66, 2, T.PATH);
@@ -142,8 +167,11 @@ function buildAmela() {
   lampsAlong(b, [4, 9, 16, 23, 30, 41, 46, 52, 59, 66], 14);
   lampsAlong(b, [4, 9, 16, 23, 30, 41, 46, 52, 59, 66], 47);
   lampsAlong(b, [34, 37], 35); lampsAlong(b, [34, 37], 42);
+  // вокзал і залізниця на півдні
+  const rail = station(b, { x: 30, y: 50, platform: [3, 54, 66], railY: 58, stopTx: 16, name: "Вокзал «Amela»", walk: [[28, 49], [42, 49]] });
 
   forestBorder(b, 3);
+  b.scatter("pine", 16, 3, 60, 69, 63, (t) => t === T.SNOW, (r) => ({ v: Math.floor(r() * 3) }));
   b.scatter("pine", 45, 3, 15, 25, 42, (t) => t === T.SNOW, (r) => ({ v: Math.floor(r() * 3) }));
   b.scatter("pine", 25, 46, 34, 69, 42, (t) => t === T.SNOW, (r) => ({ v: Math.floor(r() * 3) }));
   b.scatter("bush", 20, 3, 14, 69, 46, (t) => t === T.SNOW);
@@ -153,6 +181,7 @@ function buildAmela() {
     name: "Amela",
     spawn: { x: 35.5 * TILE, y: 32.5 * TILE },
     houses: b.houses, places: b.places,
+    rail: { ...rail, dest: "winterfell", destName: "Northland" },
     jobs: {
       shovel: true,
       rink: { cps: [[52, 26], [59, 21], [66, 26], [59, 31]].map(([x, y]) => ({ x: x * TILE + 8, y: y * TILE + 8 })), reward: 5 },
@@ -318,7 +347,7 @@ function buildAurora() {
 
 // ======================= NORTHLAND =======================
 function buildNorthland() {
-  const b = newBuilder("winterfell", 80, 64);
+  const b = newBuilder("winterfell", 80, 74);
   // дороги
   b.rect(3, 14, 74, 2, T.PATH);
   b.rect(30, 22, 21, 11, T.PLAZA);
@@ -382,6 +411,10 @@ function buildNorthland() {
   lampsAlong(b, [49, 56, 63, 70], 41);
   lampsAlong(b, [42], 40); lampsAlong(b, [38], 56);
 
+  // вокзал і залізниця на півдні
+  const rail = station(b, { x: 44, y: 60, platform: [3, 64, 74], railY: 68, stopTx: 26, name: "Вокзал «Northland»", walk: [], style: "log" });
+  b.rect(40, 62, 2, 2, T.PATH);
+
   b.reserve(5, 42, 19, 15); // ферма — без деревьев
   b.reserve(27, 48, 11, 8);
   forestBorder(b, 3);
@@ -393,6 +426,7 @@ function buildNorthland() {
   return b.build({
     shelter: { x: 31 * TILE + 8, y: 52 * TILE + 8 },
     name: "Northland",
+    rail: { ...rail, dest: "amela", destName: "Amela" },
     spawn: { x: 40 * TILE + 8, y: 58 * TILE },
     houses: b.houses, places: b.places,
     aurora: true,
@@ -413,7 +447,49 @@ const NPC_LOOKS = {
   baristaB: { skin: 3, hair: 0, hairColor: 0, hat: "beanie", hatColor: 14, coat: "sweater", coatColor: 4, scarf: -1, pants: 11, boots: 12, glasses: "round" },
   seller: { skin: 2, hair: 5, hairColor: 6, hat: "none", hatColor: 0, coat: "coat", coatColor: 3, scarf: 1, pants: 6, boots: 12, glasses: "none" },
   post: { skin: 1, hair: 0, hairColor: 5, hat: "ushanka", hatColor: 6, coat: "parka", coatColor: 6, scarf: 0, pants: 11, boots: 12, glasses: "round" },
+  conductor: { skin: 1, hair: 2, hairColor: 1, hat: "beanie", hatColor: 6, coat: "coat", coatColor: 6, scarf: 2, pants: 11, boots: 11, glasses: "none", g: "f" },
+  driver: { skin: 2, hair: 0, hairColor: 4, hat: "ushanka", hatColor: 6, coat: "parka", coatColor: 6, scarf: 2, pants: 11, boots: 11, glasses: "none", g: "m" },
 };
+
+// ======================= ВАГОН ПОТЯГА =======================
+// scene "train:<звідки>:<номер рейсу>" — однаковий для всіх пасажирів одного рейсу
+function buildTrainCar(scene) {
+  const from = scene.split(":")[1] || "amela";
+  const W = 23, H = 8;
+  const b = newBuilder("train_" + from, W, H);
+  b.rect(0, 0, W, H, T.WOOD);
+  b.rect(0, 0, W, 3, T.WALL);
+  b.rect(0, 0, 1, H, T.BORDER); b.rect(W - 1, 0, 1, H, T.BORDER); b.rect(0, H - 1, W, 1, T.BORDER);
+  const dx = W - 4;
+  b.set(dx, H - 1, T.DOOR); b.reserve(dx, H - 2, 1, 1);
+  b.interact(dx, H - 1, "exit", "Вийти на перон", {}, 12);
+  // великі вікна по всій стіні
+  const wins = [];
+  for (let wx = 2; wx < W - 3; wx += 3) wins.push({ x: wx * TILE + 3, y: 10, w: 42, h: 26 });
+  // кабіна машиніста за скляною перегородкою
+  b.add("counter", 1, 3, { w: 2 });
+  for (const y of [3, 4, 5, 6]) b.add("railv", 4, y);
+  // затишні купе: крісла одне навпроти одного, між ними столик; знизу — дивани
+  for (const x of [6, 10, 14]) {
+    b.add("f_armchair", x, 3, { v: 7, r: 3 }); b.add("f_roundtable", x + 1, 3, { v: 1 }); b.add("f_armchair", x + 2, 3, { v: 7, r: 1 });
+    b.add("f_sofa", x, 6, { v: 11, r: 2 });
+    b.add("f_garland", x, 1, { v: 0 });
+  }
+  b.add("f_rug", 9, 4, { v: 6 }); b.add("f_rug", 13, 4, { v: 6 });
+  b.add("f_plant", 18, 3, { v: 0 }); b.add("f_lamp", 18, 6, { v: 1 });
+  // куточок провідниці: титан з окропом
+  b.add("f_counter", 20, 3, { v: 1 }); b.add("f_counter", 21, 3, { v: 1 });
+  return b.build({
+    name: "Потяг до " + (from === "amela" ? "Northland" : "Amela"),
+    interior: "train", train: { from }, trainView: true,
+    wallColor: "#e6d6b8", wallWindows: wins,
+    spawn: { x: dx * TILE + 8, y: (H - 2) * TILE + 8 },
+    npcSpawns: [
+      { kind: "person", x: 20 * TILE + 8, y: 5 * TILE + 8, look: NPC_LOOKS.conductor, name: "Провідниця Галина", static: true, talk: "conductor" },
+      { kind: "person", x: 2 * TILE + 8, y: 5 * TILE + 8, look: NPC_LOOKS.driver, name: "Машиніст Тарас", static: true, talk: "driver" },
+    ],
+  });
+}
 
 function interiorShell(id, W, H, opts) {
   const b = newBuilder(id, W, H);
@@ -620,6 +696,7 @@ function buildForest(key) {
 export function buildInterior(scene, houseInfo) {
   const [kind, key] = scene.split(":");
   if (kind === "forest") return buildForest(key);
+  if (kind === "train") return buildTrainCar(scene);
   const wallColors = ["#d8c49a", "#b9cfe0", "#e0b8b8", "#c6dcc0", "#e6d6f0", "#f0e0b0"];
   if (kind === "house") {
     const num = houseInfo ? houseInfo.num : 1;

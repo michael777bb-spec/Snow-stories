@@ -74,6 +74,9 @@ const SOUNDS = {
   photo: () => { const t = ac.currentTime; noise(t, 0.03, { vol: 0.3, type: "highpass", freq: 3000 }); noise(t + 0.09, 0.04, { vol: 0.25, type: "highpass", freq: 2500 }); },
   bite: () => { tone(500, ac.currentTime, 0.12, { type: "sine", vol: 0.2, to: 1200 }); noise(ac.currentTime + 0.05, 0.2, { vol: 0.1, freq: 2500, to: 600 }); },
   splash: () => { noise(ac.currentTime, 0.35, { vol: 0.22, freq: 3000, to: 400 }); },
+  // гудок потяга і стукіт коліс
+  horn: () => { const t = ac.currentTime; tone(NOTE(62), t, 0.7, { type: "sawtooth", vol: 0.06, attack: 0.04 }); tone(NOTE(66), t, 0.7, { type: "sawtooth", vol: 0.05, attack: 0.04 }); tone(NOTE(62), t + 0.8, 1.1, { type: "sawtooth", vol: 0.06, attack: 0.04 }); tone(NOTE(66), t + 0.8, 1.1, { type: "sawtooth", vol: 0.05, attack: 0.04 }); },
+  clack: () => { const t = ac.currentTime; noise(t, 0.05, { vol: 0.09, freq: 700 }); noise(t + 0.11, 0.05, { vol: 0.07, freq: 600 }); },
   ride: () => { const t = ac.currentTime; tone(55, t, 1.2, { type: "sawtooth", vol: 0.05, to: 80, attack: 0.3 }); noise(t, 1.2, { vol: 0.05, freq: 300 }); melody([76, 79, 84], 0.12, { vol: 0.05, type: "sine" }); },
   sit: () => noise(ac.currentTime, 0.09, { vol: 0.12, freq: 350 }),
   shovel: () => noise(ac.currentTime, 0.18, { vol: 0.15, type: "bandpass", freq: 1500, to: 700, q: 1.5 }),

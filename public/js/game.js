@@ -1,13 +1,14 @@
 // Игровой движок: цикл, движение, отрисовка, свет, мультиплеер, работы
 import { TILE, clamp, lerp, smooth, makeCanvas, gameHour, nightness, duskness, dist, setServerTime, now as worldNow, DAY_MS, mix, g as gw, PAL } from "./util.js";
 import { iconCanvas, drawPaperMap } from "./icons.js";
-import { getCharSprite, CAX, CAY, drawHeld, ITEMS, itemIcon } from "./sprites.js";
+import { getCharSprite, CAX, CAY, drawHeld, ITEMS, itemIcon, ageDrop } from "./sprites.js";
 import { T, OBJ, FURN, isSolid, tileAt, makeObject, prepareObject, renderGround, seatFace, furnDims, liftChair, furnIcon } from "./world.js";
 import { buildMap, buildInterior, MAP_INFO } from "./maps.js";
 import { drawPanorama, skyColors } from "./panorama.js";
 import { animalSprite } from "./animals.js";
 import { saveProfile, addCoins, invAdd, furnAdd } from "./profile.js";
 import { sfx } from "./sfx.js";
+import { TRAIN, TRAIN_DOORS, trainState, trainSprite, departAt } from "./train.js";
 
 const WALK = 56, RUN = 86;
 const RIDE_TIME = 12;
@@ -218,6 +219,7 @@ export class Game {
     this.last = now;
     try {
       this.update(dt);
+      if (!this.running) return; // гру замінено (поїздка на іншу карту)
       this.render();
     } catch (err) {
       console.error(err);
@@ -228,11 +230,12 @@ export class Game {
   update(dt) {
     this.time += dt;
     const p = this.player;
-    if (this.cutscene) this.updateCutscene(dt);
+    if (this.cutscene) { this.updateCutscene(dt); if (!this.running) return; }
     else if (p.lift) this.updateLift(dt);
     else if (p.ride) this.updateDescent(dt);
     else this.updatePlayer(dt);
     this.updatePet(dt);
+    this.updateTrain(dt);
     this.updateWarmth(dt);
     this.updateJobs(dt);
     this.updateRemotes(dt);
@@ -342,7 +345,11 @@ export class Game {
     if (this.build) this.ui.setPrompt("");
     else if (this.jobs.shovel) this.ui.setPrompt("Прибираємо сніг...", this.jobs.shovel.t / 1.2);
     else if (p.mount) this.ui.setPrompt(this.rideThrough(this.current) ? "[E] " + this.promptFor(this.current) + " верхи" : "[E] Злізти з оленя");
-    else this.ui.setPrompt(this.current ? "[E] " + this.promptFor(this.current) : "");
+    else if (this.current) this.ui.setPrompt("[E] " + this.promptFor(this.current));
+    else if (this.map.train) {
+      const e = this.trainElapsed(), dest = this.map.train.from === "amela" ? "Northland" : "Amela";
+      this.ui.setPrompt(e < 0 ? `Відправлення до ${dest} через ${Math.ceil(-e)} с` : e < TRAIN.ride ? `У дорозі до ${dest} · ще ${Math.max(1, Math.ceil(TRAIN.ride - e))} с` : `Прибуваємо до ${dest}`);
+    } else this.ui.setPrompt("");
   }
 
   addFootprint(x, y, dir, ice) {
@@ -376,10 +383,20 @@ export class Game {
       const d = Math.max(0, Math.abs(fx - cx) - o.fw * 8) + Math.max(0, Math.abs(fy - cy) - o.fh * 8);
       if (d < 12) consider({ kind: def.sleep ? "sleep" : "sit", o }, d + 2);
     }
-    // тварини
+    // двері потяга на пероні
+    const rail = this.map.rail;
+    if (rail && this.sceneId === "out") {
+      const st = trainState(worldNow() / 1000, rail.stopX);
+      if (st.state === "boarding") for (const off of TRAIN_DOORS) {
+        const d = dist(fx, fy, st.x + off, rail.platformY);
+        if (d < 22) consider({ kind: "train", st }, d);
+      }
+    }
+    // тварини й люди
     for (const nn of this.npcs.get(this.sceneId) || []) {
       if (nn.hidden) continue;
       const d = dist(fx, fy + 4, nn.x, nn.y);
+      if (nn.talk && d < (nn.talk === "driver" ? 52 : 24)) consider({ kind: "talk", npc: nn }, d + 3);
       if (nn.kind === "reindeer" && d < 20) consider({ kind: "ride", npc: nn }, d + 1);
       if (nn.kind === "husky" && d < 18 && !this.profile.pet) consider({ kind: "tame", npc: nn }, d + 1);
     }
@@ -425,6 +442,9 @@ export class Game {
         return pt.at === "shelter" ? `Забрати ${pt.name} з притулку` : `Залишити ${pt.name} у притулку`;
       }
       case "sleep": return "Поспати";
+      case "train": return `Сісти в потяг до ${this.map.rail.destName} (відправлення через ${Math.max(1, Math.ceil(it.st.left))} с)`;
+      case "timetable": return "Розклад потягів";
+      case "talk": return it.npc.talk === "conductor" ? "Попросити чаю в провідниці" : "Поговорити з машиністом";
       case "pile": return "Прибрати сніг (тримати E, +3)";
     }
     return it.label || "";
@@ -451,7 +471,12 @@ export class Game {
     const p = this.player;
     switch (it.kind) {
       case "door": this.enterScene(it.to, { tx: it.tx, ty: it.ty }); break;
-      case "exit": this.exitInterior(); break;
+      case "exit":
+        if (this.map.train && this.trainElapsed() >= 0) { this.ui.toast("Двері зачинені — потяг у дорозі"); sfx("error"); break; }
+        this.exitInterior(); break;
+      case "train": this.boardTrain(it.st); break;
+      case "timetable": this.showTimetable(); break;
+      case "talk": this.talkTo(it.npc); break;
       case "house": this.houseDoor(it); break;
       case "station": this.startRide(it.dir); break;
       case "telescope": this.cutscene = { type: "view", t: 0, scroll: p.x * 2 }; break;
@@ -571,6 +596,94 @@ export class Game {
       p.x = e.x; p.y = e.y; p.dir = 0;
       this.ui.toast(f.dir === "up" ? "Лижна база: беріть лижі чи санки!" : "Ви біля фінішу траси");
     }
+  }
+
+  // ---------- потяг ----------
+  boardTrain(st) {
+    const rail = this.map.rail;
+    const scene = `train:${this.mapId}:${st.idx}`;
+    const p = this.player;
+    this.enterScene(scene, { tx: Math.floor(p.x / TILE), ty: Math.floor(p.y / TILE) - 1 });
+    this._trainAnnounced = false;
+    this.ui.toast(`Ласкаво просимо на борт! Потяг до ${rail.destName}, відправлення через ${Math.ceil(st.left)} с. Займайте місце`);
+  }
+
+  // скільки секунд минуло від відправлення поточного рейсу (від'ємне — ще стоїмо)
+  trainElapsed() {
+    const idx = +this.sceneId.split(":")[2];
+    return worldNow() / 1000 - departAt(idx);
+  }
+
+  // пройдена відстань (для краєвиду у вікнах): розгін, рух, гальмування
+  trainDist(e) {
+    const R = TRAIN.ride, V = 170, A = 10;
+    if (e <= 0) return 0;
+    if (e < A) return (V / A) * e * e / 2;
+    if (e < R - A) return (V * A) / 2 + V * (e - A);
+    const r = Math.min(A, R - e);
+    return V * (R - A) - (V / A) * r * r / 2;
+  }
+
+  updateTrain(dt) {
+    const map = this.map;
+    if (map.rail && this.sceneId === "out") {
+      // гудок, коли потяг під'їжджає чи рушає
+      const st = trainState(worldNow() / 1000, map.rail.stopX);
+      const key = st.idx + st.state;
+      if (this._trainKey !== key) {
+        if (this._trainKey && (st.state === "arriving" || st.state === "departing")) sfx("horn", Math.max(0.15, 1 - Math.abs(this.player.y - map.rail.y) / 500));
+        this._trainKey = key;
+      }
+      return;
+    }
+    if (!map.train) return;
+    const e = this.trainElapsed();
+    const dest = map.train.from === "amela" ? "Northland" : "Amela";
+    if (e >= 0 && !this._trainAnnounced) {
+      this._trainAnnounced = true;
+      if (e < 3) { sfx("horn", 0.7); this.ui.toast(`Потяг рушає! Наступна зупинка — ${dest}. Приємної подорожі!`); }
+    }
+    if (e > 0 && e < TRAIN.ride) {
+      this._clack = (this._clack || 0) - dt * Math.min(1, this.trainDist(e + 0.5) - this.trainDist(e) > 40 ? 1 : 0.5);
+      if (this._clack <= 0) { this._clack = 0.9; sfx("clack", 0.45); }
+    }
+    if (e >= TRAIN.ride && !this._trainArrived && !this.cutscene) {
+      this._trainArrived = true;
+      const to = map.train.from === "amela" ? "winterfell" : "amela";
+      sfx("horn", 0.7);
+      this.cutscene = { type: "fade", t: 0, dur: 3, text: `Прибуття: ${dest}`, mid: () => this.ui.onTravel?.(to) };
+    }
+  }
+
+  showTimetable() {
+    const rail = this.map.rail;
+    const st = trainState(worldNow() / 1000, rail.stopX);
+    const ride = Math.round(TRAIN.ride / 60 * 10) / 10;
+    let msg;
+    if (st.state === "boarding") msg = `Потяг до ${rail.destName} на пероні! Відправлення через ${Math.ceil(st.left)} с`;
+    else if (st.state === "arriving") msg = `Потяг до ${rail.destName} прибуває просто зараз`;
+    else msg = `Наступний потяг до ${rail.destName} прибуде через ${Math.ceil(st.next ?? TRAIN.cycle - st.t + TRAIN.arrive)} с`;
+    this.ui.toast(`${msg}. Дорога ≈ ${String(ride).replace(".", ",")} хв, квиток безкоштовний`);
+  }
+
+  talkTo(n) {
+    const t = this.time;
+    if (n.talk === "conductor") {
+      if (this._teaScene === this.sceneId) { n.say = { text: "Ще чаю? Ви вже маєте!", until: t + 2.5 }; return; }
+      this._teaScene = this.sceneId;
+      invAdd(this.profile, "tea", 1);
+      n.say = { text: "Чай у підстаканнику!", until: t + 3 };
+      sfx("buy");
+      this.ui.toast("Провідниця подала гарячий чай — він у рюкзаку (кишеня «Їжа й напої»)");
+      return;
+    }
+    const e = this.trainElapsed();
+    const dest = this.map.train?.from === "amela" ? "Northland" : "Amela";
+    const lines = e < 0
+      ? [`Відправляємось за ${Math.ceil(-e)} с!`, "Займайте місця, скоро рушаємо"]
+      : [`Наступна зупинка — ${dest}!`, "Подивіться у вікно — гори!", "Їдемо чітко за розкладом", "Тримайтеся, поворот!"];
+    n.say = { text: lines[Math.floor(t * 7) % lines.length], until: t + 3 };
+    sfx("chat");
   }
 
   // ---------- олень ----------
@@ -1821,6 +1934,7 @@ export class Game {
     const inset = this.build ? ((this.viewInsetBottom || 0) * this.dpr) / this.zoom : 0;
     cy += inset / 2;
     cy = mh <= vh - inset ? (mh - vh) / 2 + inset / 2 : clamp(cy, top, mh - vh + inset);
+    if (map.train) { const e = this.trainElapsed(); if (e > 0 && e < TRAIN.ride - 3) cy += Math.floor(t * 3.1) % 7 === 0 ? 1 : 0; }
     this.camX = Math.round(cx); this.camY = Math.round(cy);
     const X = (x) => Math.round(x - this.camX), Y = (y) => Math.round(y - this.camY);
 
@@ -1842,8 +1956,18 @@ export class Game {
     // окна в интерьере
     if (map.wallWindows) {
       const sky = skyColors(hour);
+      const view = map.trainView ? 100000 - this.trainDist(this.trainElapsed()) : 0;
       for (const w of map.wallWindows) {
         v.fillStyle = "#f2ead8"; v.fillRect(X(w.x - 2), Y(w.y - 2), w.w + 4, w.h + 4);
+        if (map.trainView) {
+          // краєвид за вікном потяга: ліси й гори пропливають повз
+          v.fillStyle = "#5a3a24"; v.fillRect(X(w.x - 3), Y(w.y - 3), w.w + 6, w.h + 6);
+          drawPanorama(v, X(w.x), Y(w.y), w.w, w.h, { t, hour, scroll: view + w.x, lift: 0.55, noSun: true });
+          v.fillStyle = "rgba(255,255,255,0.18)"; v.fillRect(X(w.x + 3), Y(w.y + 2), 2, w.h - 6);
+          v.fillStyle = "#8a1f2d"; v.fillRect(X(w.x - 4), Y(w.y - 4), 4, w.h + 10); v.fillRect(X(w.x + w.w), Y(w.y - 4), 4, w.h + 10);
+          v.fillStyle = "#c9a27a"; v.fillRect(X(w.x - 4), Y(w.y + w.h + 2), w.w + 8, 3);
+          continue;
+        }
         const g = v.createLinearGradient(0, Y(w.y), 0, Y(w.y + w.h));
         g.addColorStop(0, sky.top); g.addColorStop(1, sky.bot);
         v.fillStyle = g; v.fillRect(X(w.x), Y(w.y), w.w, w.h);
@@ -1904,6 +2028,11 @@ export class Game {
     for (const r of this.remotes.values()) if (r.petSt && r.sc === this.sceneId) draw.push({ y: r.petSt.y, pet: r.petSt });
     const shelterPet = this.shelterPet();
     if (shelterPet) draw.push({ y: shelterPet.y, pet: shelterPet });
+    let trainNow = null;
+    if (map.rail && this.sceneId === "out") {
+      trainNow = trainState(worldNow() / 1000, map.rail.stopX);
+      if (trainNow.x != null && trainNow.x < this.camX + vw + 20 && trainNow.x + TRAIN.len > this.camX - 20) draw.push({ y: map.rail.y + 30, train: trainNow });
+    }
     draw.sort((a, b) => a.y - b.y);
 
     for (const d of draw) {
@@ -1911,6 +2040,7 @@ export class Game {
       else if (d.pl) this.drawPerson(v, d.pl, X, Y, d.self);
       else if (d.npc) this.drawNpc(v, d.npc, X, Y);
       else if (d.pet) this.drawPet(v, d.pet, X, Y);
+      else if (d.train) { const spr = trainSprite(night > 0.35); v.drawImage(spr, X(d.train.x) - 1, Y(map.rail.y + 26) - spr.height + 1); }
     }
     // сидячих гравців видно навіть крізь те, що стоїть перед ними (напівпрозорий силует)
     v.globalAlpha = 0.5;
@@ -2086,7 +2216,7 @@ export class Game {
     const held = self ? pl.held : pl.h;
     if (held && !wave) {
       const hx = dir === 2 ? sx + 13 : dir === 1 ? sx + 4 : dir === 3 ? sx + 16 : sx + 2;
-      const hy = sy + 18 + (sit ? 3 : 0);
+      const hy = sy + 18 + (sit ? 3 : 0) + Math.round(ageDrop(pl.look || this.profile.look, sit) * 0.6);
       if (dir !== 3 || held === "balloon") drawHeld(v, held, hx, hy, this.time);
     }
   }
@@ -2097,7 +2227,8 @@ export class Game {
     const head = bed ? this.bedHead(bed) : { x: pl.x, y: pl.y - 14, dir: 0 };
     const spr = getCharSprite(pl.look || this.profile.look, head.dir, 0, false, false);
     const rows = 13; // шапка й обличчя
-    v.drawImage(spr, 0, 0, spr.width, rows, X(head.x) - CAX, Y(head.y) - rows + 3, spr.width, rows);
+    const dr = ageDrop(pl.look || this.profile.look);
+    v.drawImage(spr, 0, dr, spr.width, rows, X(head.x) - CAX, Y(head.y) - rows + 3, spr.width, rows);
   }
 
   // вершник на олені (свій або чужий)
@@ -2295,6 +2426,14 @@ export class Game {
       : mix(mix("#ffffff", "#ffc4a0", dusk * 0.6), "#2c3a80", night * 0.93);
     const lights = [];
     for (const o of this.visibleObjects(90)) for (const l of o.lights || []) lights.push(l);
+    // вікна й фара потяга
+    if (map.rail && this.sceneId === "out" && night > 0.1) {
+      const st = trainState(worldNow() / 1000, map.rail.stopX);
+      if (st.x != null) {
+        for (let i = 30; i < TRAIN.len; i += 46) lights.push({ x: st.x + i, y: map.rail.y + 2, r: 28, c: "255,214,140" });
+        lights.push({ x: st.x - 10, y: map.rail.y + 12, r: 46, c: "255,250,225" });
+      }
+    }
     if (map.track && this.sceneId === "out") lights.push({ x: map.track.x, y: this.monorailPos() + 20, r: 40, c: "255,220,150", night: true });
     if (interior && map.interior !== "house" && map.interior !== "kota") {
       const cw = map.w * TILE;
@@ -2567,18 +2706,21 @@ export class Game {
     }
     // NPC
     for (const n of this.npcs.get(this.sceneId) || []) {
-      if (n.name) this.nameplate(ctx, SX(n.x), SY(n.y - 30), n.name, { npc: true });
+      if (!n.name) continue;
+      const top = this.nameplate(ctx, SX(n.x), SY(n.y - 30), n.name, { npc: true });
+      if (n.say && this.time < n.say.until) this.bubble(ctx, n.say.text, SX(n.x), top, fs, false);
     }
     // имена, профессии и пузыри (свою табличку рисуем последней — поверх)
     for (const { pl, name, self, look, role } of people.slice().reverse()) {
       const sit = self ? pl.sit : pl.a === "sit" || pl.a === "situp";
       const act = self ? (pl.sleep ? "sleep" : pl.lift ? "lift" : pl.mount ? "deer" : "") : pl.a;
-      const top = pl.y - 31 + (sit ? 3 : 0) - (act === "lift" ? 30 : act === "deer" ? 13 : 0);
+      const drop = act === "sleep" ? 0 : ageDrop(look || this.profile.look, !!sit);
+      const top = pl.y - 31 + (sit ? 3 : 0) + drop - (act === "lift" ? 30 : act === "deer" ? 13 : 0);
       const near = self ? 1 : clamp(1.4 - dist(pl.x, pl.y, p.x, p.y) / 260, 0.55, 1);
       const yTop = this.nameplate(ctx, SX(pl.x), SY(top), name || "Мандрівник", { self, look, role, alpha: near });
       const es = act === "sleep" ? { e: "zzz", t: 0.4 + (this.time % 2) } : emoteState(pl, this.time);
       if (es) {
-        this.drawEmoteFx(ctx, es, SX(pl.x), SY(pl.y - 22 + (sit ? 3 : 0)), yTop, z, fs);
+        this.drawEmoteFx(ctx, es, SX(pl.x), SY(pl.y - 22 + (sit ? 3 : 0) + drop), yTop, z, fs);
       } else if (pl.bubble) {
         const txt = pl.bubble.me ? `* ${name} ${pl.bubble.text} *` : pl.bubble.text;
         this.bubble(ctx, txt, SX(pl.x), yTop, fs, pl.bubble.me);

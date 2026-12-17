@@ -808,3 +808,15 @@ body.building .joy-zone, body.building .joy { display: none !important; }
 .furn-cats .btn.on { background: linear-gradient(#ffe48a, #f0c544); color: #2a1d0e; }
 .perf-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 2px dashed rgba(159,216,255,.25); }
 .perf-btns { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+/* наряди: три компактні картки в ряд */
+.outfits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.outfits > .hint { grid-column: 1 / -1; }
+.outfit-slot { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 5px; background: rgba(7,11,34,.45); border: 3px solid var(--edge); min-width: 0; }
+.outfit-slot.empty { opacity: .85; }
+.of-pic { height: 40px; display: grid; place-items: center; background: rgba(159,216,255,.12); border: 2px solid var(--edge); font-size: 14px; color: var(--gold); }
+.of-pic img { width: 36px; height: 36px; image-rendering: pixelated; }
+.of-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.of-name { font: inherit; font-size: 8px; padding: 3px 4px; background: rgba(0,0,0,.35); color: #fff; border: 2px solid var(--edge); width: 100%; box-sizing: border-box; }
+.of-name:disabled { opacity: .55; }
+.of-btns { display: flex; gap: 4px; flex-wrap: wrap; }
+.of-btns .btn { flex: 1 1 auto; padding: 4px 4px; font-size: 7px; min-width: 0; }

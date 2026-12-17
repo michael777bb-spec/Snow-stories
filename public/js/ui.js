@@ -1,5 +1,5 @@
 // Интерфейс: редактор персонажа, HUD, чат, гаманець, рюкзак, карта, магазины, мини-игры, сенсорное управление
-import { PAL, HATS, COATS, GLASSES, HAIR_STYLES, MAX_PLAYERS, TILE, escapeHtml, clockText, gameHour, nightness, randomLookKeep, makeCanvas, guessGender, g as gw, hash2 } from "./util.js";
+import { PAL, HATS, COATS, GLASSES, HAIR_STYLES, AGES, OUTFIT_KEYS, MAX_PLAYERS, TILE, escapeHtml, clockText, gameHour, nightness, randomLookKeep, makeCanvas, guessGender, g as gw, hash2 } from "./util.js";
 import { getCharSprite, ITEMS, DRINKS, FOODS, GEAR, itemIcon } from "./sprites.js";
 import { FURN, FURN_CATS, furnIcon, furnSwatch, WALLS, HOUSE_ROOFS, HOUSE_INNER, SOUV_SETS } from "./world.js";
 import { MAP_INFO } from "./maps.js";
@@ -107,6 +107,8 @@ function drawStage(ctx, W, H, t, look, dir, walking) {
 }
 
 // ======================= РЕДАКТОР ПЕРСОНАЖА =======================
+function toastHere(text) { (window.__ui || null)?.toast?.(text); }
+
 export class CharEditor {
   constructor(root, profile, onChange) {
     this.root = root;
@@ -125,6 +127,7 @@ export class CharEditor {
     const colors = () => PAL.cloth.map((c, i) => ({ v: i, color: c }));
     return {
       body: [
+        { key: "age", label: "Вік", list: AGES.map(([v, name]) => ({ v, name })) },
         { key: "skin", label: "Шкіра", list: PAL.skin.map((c, i) => ({ v: i, color: c })) },
         { key: "hair", label: "Зачіска", list: HAIR_STYLES.map((n, i) => ({ v: i, name: n })) },
         { key: "hairColor", label: "Колір волосся", list: PAL.hair.map((c, i) => ({ v: i, color: c })) },
@@ -208,7 +211,7 @@ export class CharEditor {
 
     // вкладки
     const tabs = el("div", "tabs ed-tabs");
-    for (const [k, n] of [["body", "Зовнішність"], ["clothes", "Одяг"], ["acc", "Аксесуари"]]) {
+    for (const [k, n] of [["body", "Зовнішність"], ["clothes", "Одяг"], ["acc", "Аксесуари"], ["outfits", "Наряди"]]) {
       const b = el("button", "tab" + (this.tab === k ? " on" : ""), n);
       b.onclick = () => { this.tab = k; this.render(); };
       tabs.appendChild(b);
@@ -216,7 +219,8 @@ export class CharEditor {
     this.root.appendChild(tabs);
 
     const rows = el("div", "opt-rows");
-    for (const o of this.groups()[this.tab]) rows.appendChild(this.optRow(o));
+    if (this.tab === "outfits") rows.appendChild(this.outfitsBox());
+    else for (const o of this.groups()[this.tab]) rows.appendChild(this.optRow(o));
     this.root.appendChild(rows);
 
     const foot = el("div", "ed-foot");
@@ -226,6 +230,59 @@ export class CharEditor {
     foot.appendChild(el("div", "hint", "Ковпак, ріжки, корона, куртка «Сяйво» і маска продаються в крамницях."));
     this.root.appendChild(foot);
     this.updatePlate();
+  }
+
+  // три збережені наряди: зберегти поточний одяг у слот або вдягти збережений
+  outfitsBox() {
+    const p = this.profile;
+    const box = el("div", "outfits");
+    const owned = (key, v) => {
+      const list = key === "hat" ? HATS : key === "coat" ? COATS : key === "glasses" ? GLASSES : null;
+      const it = list && list.find((x) => x.id === v);
+      return !it || !it.price || p.owned.includes(v);
+    };
+    p.outfits = p.outfits || [null, null, null];
+    for (let i = 0; i < 3; i++) {
+      const o = p.outfits[i];
+      const card = el("div", "outfit-slot" + (o ? "" : " empty"));
+      const look = o ? { ...p.look, ...o.look } : null;
+      card.appendChild(el("div", "of-pic", look ? `<img src="${portrait(look, 2)}" alt="">` : `<span>${i + 1}</span>`));
+      const info = el("div", "of-info");
+      const nm = el("input", "of-name");
+      nm.maxLength = 14; nm.placeholder = `Наряд ${i + 1}`; nm.value = o?.name || "";
+      nm.disabled = !o;
+      nm.onchange = () => { if (p.outfits[i]) { p.outfits[i].name = nm.value.replace(/[<>]/g, "").slice(0, 14); saveProfile(p); } };
+      info.appendChild(nm);
+      const btns = el("div", "of-btns");
+      const wear = el("button", "btn small green", "Вдягти");
+      wear.disabled = !o;
+      wear.onclick = () => {
+        let skipped = 0;
+        for (const k of OUTFIT_KEYS) if (k in o.look) { if (owned(k, o.look[k])) p.look[k] = o.look[k]; else skipped++; }
+        this.changed(); this.render();
+        toastHere(skipped ? "Наряд вдягнено (деяких речей уже немає)" : `«${o.name || "Наряд " + (i + 1)}» вдягнено`);
+      };
+      const save = el("button", "btn small", o ? "Оновити" : "Зберегти");
+      save.onclick = () => {
+        const lk = {};
+        for (const k of OUTFIT_KEYS) lk[k] = p.look[k];
+        p.outfits[i] = { name: o?.name || "", look: lk, at: Date.now() };
+        saveProfile(p); this.render();
+        toastHere(`Поточний одяг збережено в слот ${i + 1}`);
+      };
+      btns.append(wear, save);
+      if (o) {
+        const del = el("button", "btn small red", "✕");
+        del.title = "Очистити слот";
+        del.onclick = () => { p.outfits[i] = null; saveProfile(p); this.render(); };
+        btns.appendChild(del);
+      }
+      info.appendChild(btns);
+      card.appendChild(info);
+      box.appendChild(card);
+    }
+    box.appendChild(el("div", "hint", "«Зберегти» — запам'ятати поточний одяг. Зачіска, шкіра й вік не змінюються."));
+    return box;
   }
 
   optRow(o) {
@@ -309,6 +366,7 @@ export class CharEditor {
 export class UI {
   constructor(profile) {
     this.profile = profile;
+    window.__ui = this;
     this.game = null;
     this.modal = null;
     this.hudCache = {};
@@ -716,6 +774,8 @@ export class UI {
           <p>${ico("hand")} <b>Подарунки:</b> у рюкзаку виберіть предмет → «Подарувати», у гаманці — «Передати сніжинки». Гравець має стояти поруч.</p>
           <p>${ico("house")} <b>Будинки:</b> підійдіть до вільного будинку й натисніть E. Усередині — «Облаштувати». Коли ви виходите з гри, будинок звільняється, а ваша обстановка переїде в наступний.</p>
           <p>${ico("moon")} <b>Сон:</b> увечері, із заходом сонця (з 16:30), або вночі ляжте в ліжко (своє чи в гостях, E). Якщо спить більшість гравців карти, ніч минає і для всіх настає ранок 07:00.</p>
+          <p>${ico("map")} <b>Потяг:</b> на вокзалі Amela й Northland потяг приходить кожні 2 хвилини й стоїть хвилину. Зайдіть у вагон (E біля дверей), сядьте в крісло, попросіть чаю в провідниці — за ~2,5 хв ви на іншій карті. Розклад — біля дверей вокзалу.</p>
+          <p>${ico("smile")} <b>Гардероб:</b> вік персонажа (дитина, підліток, дорослий) — у «Зовнішності», а у вкладці «Наряди» можна зберегти до трьох образів і перевдягатися одним натиском.</p>
           <div class="perf-row"><b>${ico("star")} Графіка:</b> <span class="perf-btns"></span></div>
         </div>`;
       // економний режим: 30 кадрів/с і менша роздільність — телефон менше гріється й довше тримає заряд

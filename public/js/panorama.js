@@ -195,7 +195,7 @@ export function drawPanorama(ctx, dx, dy, W, H, opts) {
 
   // солнце / луна
   const horizon = dy + H * (0.5 + lift * 0.14);
-  if (n < 0.95) {
+  if (n < 0.95 && !opts.noSun) {
     const sx = dx + W * 0.75 - (scroll * 0.01) % W;
     const sy = dy + H * (0.12 + d * 0.3);
     ctx.fillStyle = mix("#fff6c8", "#ffb070", d);
@@ -206,7 +206,7 @@ export function drawPanorama(ctx, dx, dy, W, H, opts) {
     }
     ctx.globalAlpha = 1;
   }
-  if (n > 0.3) {
+  if (n > 0.3 && !opts.noSun) {
     const mx = dx + W * 0.2 - (scroll * 0.01) % W, my = dy + H * 0.12;
     ctx.fillStyle = `rgba(240,244,255,${n})`;
     for (let y = -5; y <= 5; y++) {

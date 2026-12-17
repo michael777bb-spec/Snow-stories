@@ -198,7 +198,7 @@ function loading(text) {
 }
 
 // ---------- игра ----------
-async function play(mapId) {
+async function play(mapId, opts = {}) {
   profile.name = (profile.name || "").trim();
   if (!profile.name) {
     ui.toast("Спершу введіть ім'я персонажа");
@@ -207,8 +207,8 @@ async function play(mapId) {
   }
   saveProfile(profile);
   document.body.classList.add("in-game");
-  if (IS_TOUCH) document.documentElement.requestFullscreen?.().catch(() => {});
-  loading("Підключення до " + MAP_INFO[mapId].name + "...");
+  if (IS_TOUCH && !opts.arrive) document.documentElement.requestFullscreen?.().catch(() => {});
+  loading(opts.arrive ? "Потяг прибуває до " + MAP_INFO[mapId].name + "..." : "Підключення до " + MAP_INFO[mapId].name + "...");
   cancelAnimationFrame(menuAnim);
   $("#menu").classList.add("hidden");
   const canvas = $("#game");
@@ -221,6 +221,13 @@ async function play(mapId) {
   game = new Game({ canvas, ui, profile, mapId, net, outdoor: getMap(mapId) });
   ui.attach(game);
   ui.onExit = exitToMenu;
+  ui.onTravel = travel;
+  // приїхали потягом — з'являємось на пероні
+  const rail = game.outdoor.rail;
+  if (opts.arrive && rail) {
+    game.player.x = rail.arrive.x; game.player.y = rail.arrive.y; game.player.dir = 0;
+    if (game.pet) { game.pet.x = rail.arrive.x - 14; game.pet.y = rail.arrive.y + 4; }
+  }
 
   const hello = () => ({ name: profile.name, look: profile.look, x: game.player.x, y: game.player.y, sc: game.sceneId });
   net.hello = hello;
@@ -234,7 +241,8 @@ async function play(mapId) {
   } else {
     ui.toast("Сервер недоступний — одиночний режим (без мультиплеєра)");
   }
-  if (IS_TOUCH && innerHeight > innerWidth) ui.toast("Порада: поверніть телефон горизонтально — так зручніше");
+  if (opts.arrive) ui.toast(`Ласкаво просимо до ${MAP_INFO[mapId].name}! Потяг назад — з цього ж перону`);
+  else if (IS_TOUCH && innerHeight > innerWidth) ui.toast("Порада: поверніть телефон горизонтально — так зручніше");
 }
 
 let reconnecting = false;
@@ -262,6 +270,18 @@ async function reconnect() {
   }
   reconnecting = false;
   if (game) ui.toast("Не вдалося перепідключитися — одиночний режим");
+}
+
+// поїздка потягом на іншу карту: нове з'єднання з кімнатою тієї карти
+async function travel(mapId) {
+  if (!game) return;
+  saveProfile(profile);
+  game.destroy();
+  game = null;
+  net?.close();
+  net = null;
+  ui.closeModal?.();
+  await play(mapId, { arrive: true });
 }
 
 function exitToMenu() {

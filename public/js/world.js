@@ -3,9 +3,9 @@ import { TILE, hash2, rng, shade, mix, makeCanvas } from "./util.js";
 
 export const T = {
   SNOW: 0, PATH: 1, ICE: 2, ROCK: 3, WOOD: 4, PLAZA: 5, SKY: 6, WALL: 7, STAIRS: 8,
-  HIDE: 9, CHECKER: 10, DOOR: 11, BORDER: 12, DEEP: 13, PISTE: 14, TRAIL: 15,
+  HIDE: 9, CHECKER: 10, DOOR: 11, BORDER: 12, DEEP: 13, PISTE: 14, TRAIL: 15, RAIL: 16, PLATFORM: 17,
 };
-const SOLID_TILES = new Set([T.ROCK, T.SKY, T.WALL, T.BORDER, T.DEEP]);
+const SOLID_TILES = new Set([T.ROCK, T.SKY, T.WALL, T.BORDER, T.DEEP, T.RAIL]);
 
 // ---------- рисование ----------
 const P = (ctx) => (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
@@ -294,6 +294,10 @@ function drawSignIcon(p, kind, x, y) {
     // крісло на вивісці
     p(x, y + 1, 8, 3, "#c4622a"); p(x - 1, y + 3, 2, 4, "#a84e20"); p(x + 7, y + 3, 2, 4, "#a84e20"); p(x + 1, y + 4, 6, 2, "#e08a4a"); p(x, y + 7, 1, 2, "#5a3418"); p(x + 7, y + 7, 1, 2, "#5a3418");
     p(x - 12, y + 3, 8, 4, "#a8642a"); p(x + 12, y + 3, 8, 4, "#a8642a");
+  } else if (kind === "station") {
+    // вокзальний годинник
+    p(x - 1, y - 1, 10, 10, "#1b1f2e"); p(x, y, 8, 8, "#f2ead8"); p(x + 3, y + 1, 2, 3, "#1b1f2e"); p(x + 4, y + 4, 3, 1, "#1b1f2e");
+    p(x - 13, y + 3, 9, 4, "#2c4a9a"); p(x + 12, y + 3, 9, 4, "#2c4a9a"); p(x - 13, y + 5, 9, 1, "#f0c544"); p(x + 12, y + 5, 9, 1, "#f0c544");
   } else if (kind === "metro") {
     p(x - 1, y, 10, 9, "#3d7fd9"); p(x + 1, y + 2, 1, 5, "#fff"); p(x + 6, y + 2, 1, 5, "#fff"); p(x + 2, y + 3, 1, 1, "#fff"); p(x + 5, y + 3, 1, 1, "#fff"); p(x + 3, y + 4, 2, 1, "#fff");
   }
@@ -1823,6 +1827,26 @@ export function renderGround(map) {
           if (edge(-1, 0)) p(X, Y, 1, 16, "#e8eff8"); if (edge(1, 0)) p(X + 15, Y, 1, 16, "#e8eff8");
           if (edge(0, -1)) p(X, Y, 16, 1, "#e8eff8"); if (edge(0, 1)) p(X, Y + 15, 16, 1, "#e8eff8");
           if (h(43) < 0.08) p(X + Math.floor(h(44) * 13), Y + Math.floor(h(45) * 13), 3, 2, "#8a6a4a");
+          break;
+        }
+        case T.RAIL: {
+          // залізниця: щебінь, шпали, дві рейки (колія займає два ряди)
+          const top = get(x, y - 1) !== T.RAIL;
+          p(X, Y, 16, 16, "#8a8478");
+          for (let i = 0; i < 6; i++) p(X + Math.floor(h(10 + i) * 15), Y + Math.floor(h(20 + i) * 15), 1, 1, h(30 + i) < 0.5 ? "#a39d90" : "#6e695f");
+          for (let sx = (x * 16) % 6 === 0 ? 0 : 6 - ((x * 16) % 6); sx < 16; sx += 6) p(X + sx, Y, 3, 16, "#5a3e2a");
+          const ry = top ? 9 : 5;
+          p(X, Y + ry, 16, 2, "#c8ced8"); p(X, Y + ry + 2, 16, 1, "#5a5f6a"); p(X, Y + ry, 16, 1, "#eef2f8");
+          if (top) { p(X, Y, 16, 1, "#6e695f"); }
+          if (get(x, y + 1) !== T.RAIL) p(X, Y + 15, 16, 1, "#6e695f");
+          break;
+        }
+        case T.PLATFORM: {
+          // перон: світла плитка, край — жовта смуга безпеки
+          p(X, Y, 16, 16, "#c9cdd6");
+          p(X, Y, 16, 1, "#dde1e8"); p(X, Y, 1, 16, "#b6bac4");
+          if ((x + y) % 2 === 0) p(X + 1, Y + 1, 15, 15, "#d2d6de");
+          if (get(x, y + 1) === T.RAIL) { p(X, Y + 11, 16, 3, "#f0c544"); p(X, Y + 14, 16, 2, "#7a7e88"); for (let i = 0; i < 16; i += 4) p(X + i, Y + 11, 2, 3, "#e0b030"); }
           break;
         }
         case T.PISTE: {
