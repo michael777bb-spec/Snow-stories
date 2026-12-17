@@ -16,7 +16,7 @@ export const MAP_INFO = {
     color: "#36e0a0",
   },
   winterfell: {
-    name: "Winterfell",
+    name: "Northland",
     sub: "",
     desc: "Зрубні хатинки, саамські коти, олені й хаскі, полярне коло та підлідна риболовля. Робота: бариста, пошта, риболовля, ковзанка на озері, прибирання снігу, олені. Походи в ліс.",
     color: "#5aa8e8",
@@ -316,8 +316,8 @@ function buildAurora() {
   });
 }
 
-// ======================= WINTERFELL =======================
-function buildWinterfell() {
+// ======================= NORTHLAND =======================
+function buildNorthland() {
   const b = newBuilder("winterfell", 80, 64);
   // дороги
   b.rect(3, 14, 74, 2, T.PATH);
@@ -392,7 +392,7 @@ function buildWinterfell() {
 
   return b.build({
     shelter: { x: 31 * TILE + 8, y: 52 * TILE + 8 },
-    name: "Winterfell",
+    name: "Northland",
     spawn: { x: 40 * TILE + 8, y: 58 * TILE },
     houses: b.houses, places: b.places,
     aurora: true,
@@ -692,5 +692,5 @@ export function buildInterior(scene, houseInfo) {
 export function buildMap(id) {
   if (id === "amela") return buildAmela();
   if (id === "aurora") return buildAurora();
-  return buildWinterfell();
+  return buildNorthland();
 }

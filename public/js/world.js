@@ -678,7 +678,7 @@ export const FURN = {
 // категорії меблів у крамниці
 export const FURN_CATS = [["living", "Вітальня"], ["bedroom", "Спальня"], ["kitchen", "Кухня"], ["bath", "Ванна"], ["decor", "Декор"]];
 // назви наборів сувенірів
-export const SOUV_SETS = { amela: "Сувеніри Amela", winterfell: "Сувеніри Winterfell", aurora: "Сувеніри Aurora", ski: "Сувеніри лижної траси" };
+export const SOUV_SETS = { amela: "Сувеніри Amela", winterfell: "Сувеніри Northland", aurora: "Сувеніри Aurora", ski: "Сувеніри лижної траси" };
 // поворот меблів r: 0 — до нас (вниз), 1 — ліворуч, 2 — від нас (вгору), 3 — праворуч
 export const ROT_FACE = ["down", "left", "up", "right"];
 // старі стільці зберігали напрям у v (колір + 2 × напрям)

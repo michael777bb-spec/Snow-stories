@@ -595,7 +595,7 @@ export class Game {
     } else {
       pp.at = "shelter";
       this.pet = null;
-      this.ui.toast(`${pp.name} чекатиме вас у притулку Winterfell. Заберіть будь-коли`);
+      this.ui.toast(`${pp.name} чекатиме вас у притулку Northland. Заберіть будь-коли`);
     }
     this.syncPetLook();
   }
