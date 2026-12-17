@@ -690,6 +690,17 @@ export class UI {
     setTimeout(() => t.remove(), 3800);
   }
 
+  // тривога (лавина/буран) — помітний банер угорі екрана
+  setAlert(text, kind = "warn") {
+    let a = document.getElementById("alert");
+    if (!a) { a = el("div", "alert hidden"); a.id = "alert"; this.root.appendChild(a); }
+    if (!text) { if (!a.classList.contains("hidden")) a.classList.add("hidden"); this._alert = ""; return; }
+    if (this._alert === text + kind) return;
+    this._alert = text + kind;
+    a.className = "alert " + kind;
+    a.innerHTML = `${ico("snowball")}<span>${escapeHtml(text)}</span>`;
+  }
+
   addChat(m) {
     const log = $("#chat-log");
     const line = el("div", "line" + (m.sys ? " sys" : "") + (m.me ? " me" : "") + (m.self ? " self" : ""));
@@ -775,6 +786,7 @@ export class UI {
           <p>${ico("house")} <b>Будинки:</b> підійдіть до вільного будинку й натисніть E. Усередині — «Облаштувати». Коли ви виходите з гри, будинок звільняється, а ваша обстановка переїде в наступний.</p>
           <p>${ico("moon")} <b>Сон:</b> увечері, із заходом сонця (з 16:30), або вночі ляжте в ліжко (своє чи в гостях, E). Якщо спить більшість гравців карти, ніч минає і для всіх настає ранок 07:00.</p>
           <p>${ico("map")} <b>Потяг:</b> на вокзалі Amela й Northland потяг приходить кожні 2 хвилини й стоїть хвилину. Зайдіть у вагон (E біля дверей), сядьте в крісло, попросіть чаю в провідниці — за ~2,5 хв ви на іншій карті. Розклад — біля дверей вокзалу.</p>
+          <p>${ico("snowball")} <b>Лавина:</b> іноді лунає сирена й штормове попередження — за 45 с починається сильний буран, а посеред нього з гір сходить лавина. Сховайтеся в будь-якому приміщенні (кафе, крамниця, вокзал, будинок, вагон). Кого лавина застане надворі — засипле снігом, рятувальники відкопають і відведуть в укриття (−10 ❄).</p>
           <p>${ico("smile")} <b>Гардероб:</b> вік персонажа (дитина, підліток, дорослий) — у «Зовнішності», а у вкладці «Наряди» можна зберегти до трьох образів і перевдягатися одним натиском.</p>
           <div class="perf-row"><b>${ico("star")} Графіка:</b> <span class="perf-btns"></span></div>
         </div>`;
@@ -1093,6 +1105,48 @@ export class UI {
   }
 
   // ---------- карта ----------
+  // карта залізниці на вокзалі: селища, колія потяга, монорейка Aurora, «ви тут»
+  openRouteMap() {
+    const g = this.game;
+    if (!g) return;
+    const W = 320, H = 190;
+    const [c, x] = makeCanvas(W, H);
+    const p = (X, Y, w, h, col) => { x.fillStyle = col; x.fillRect(Math.round(X), Math.round(Y), w, h); };
+    // папір
+    p(0, 0, W, H, "#e9d9b0"); p(0, 0, W, 2, "#c9b27e"); p(0, H - 2, W, 2, "#c9b27e");
+    for (let i = 0; i < 140; i++) p(hash2(i, 1, 3) * W, hash2(i, 2, 3) * H, 1, 1, "#d6c290");
+    // гори на сході й ліси
+    for (let i = 0; i < 9; i++) { const mx = 205 + i * 12, my = 120 - (i % 3) * 8; for (let k = 0; k < 10; k++) p(mx - k, my + k, k * 2 + 1, 1, k < 3 ? "#ffffff" : "#9a8a70"); }
+    for (let i = 0; i < 70; i++) { const tx = hash2(i, 5, 9) * W, ty = hash2(i, 6, 9) * H; if (Math.abs(ty - (130 - tx * 0.35)) < 14) continue; p(tx, ty, 1, 3, "#5a7a50"); p(tx - 1, ty + 1, 3, 1, "#6a8a5a"); }
+    // озеро біля Northland
+    for (let k = 0; k < 8; k++) p(250 - k * 2, 40 + k, 20 + k * 3, 1, "#9ec4d6");
+    // колія Amela — Northland (шпали)
+    const A = { x: 52, y: 138 }, N = { x: 250, y: 58 };
+    x.strokeStyle = "#3a2a1a"; x.lineWidth = 3; x.beginPath(); x.moveTo(A.x, A.y); x.bezierCurveTo(120, 140, 170, 70, N.x, N.y); x.stroke();
+    x.strokeStyle = "#f2ead8"; x.lineWidth = 1; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(A.x, A.y); x.bezierCurveTo(120, 140, 170, 70, N.x, N.y); x.stroke(); x.setLineDash([]);
+    // монорейка Aurora
+    const AU = { x: 232, y: 128 };
+    x.strokeStyle = "#3d7fd9"; x.lineWidth = 2; x.beginPath(); x.moveTo(AU.x, AU.y); x.lineTo(AU.x + 40, AU.y - 30); x.stroke();
+    // потяг на карті (рухається за розкладом)
+    const st = g.railNow ? g.railNow() : null;
+    // станції
+    const town = (pt, name, here) => {
+      p(pt.x - 5, pt.y - 5, 10, 10, "#3a2a1a"); p(pt.x - 4, pt.y - 4, 8, 8, here ? "#d63c3c" : "#f0c544");
+      x.font = "8px Arcade, monospace"; x.fillStyle = "#3a2a1a"; x.textAlign = "center"; x.fillText(name, pt.x, pt.y + 16);
+      if (here) { x.fillStyle = "#d63c3c"; x.fillText("ВИ ТУТ", pt.x, pt.y - 9); }
+    };
+    town(A, "Amela", g.mapId === "amela"); town(N, "Northland", g.mapId === "winterfell"); town(AU, "Aurora", g.mapId === "aurora");
+    x.font = "8px Arcade, monospace"; x.fillStyle = "#5a4630"; x.textAlign = "left";
+    x.fillText("ЗАЛІЗНИЦЯ «СНІЖНИЙ ЕКСПРЕС»", 8, 14);
+    x.fillStyle = "#3a2a1a"; x.fillText("— потяг Amela – Northland, ~2,5 хв", 8, H - 22);
+    x.fillStyle = "#3d7fd9"; x.fillText("— монорейка в горах Aurora", 8, H - 10);
+    if (st) { const u = st.u; const bx = (1 - u) ** 3 * A.x + 3 * (1 - u) ** 2 * u * 120 + 3 * (1 - u) * u * u * 170 + u ** 3 * N.x, by = (1 - u) ** 3 * A.y + 3 * (1 - u) ** 2 * u * 140 + 3 * (1 - u) * u * u * 70 + u ** 3 * N.y; p(bx - 3, by - 2, 7, 5, "#1f3a7a"); p(bx - 3, by, 7, 1, "#f0c544"); }
+    const url = c.toDataURL();
+    this.openModal("Карта залізниці", (b) => {
+      b.innerHTML = `<div class="route-map"><img src="${url}" alt="Карта залізниці"></div><div class="hint">Потяг ходить кожні 2 хвилини з перону біля вокзалу. Квиток безкоштовний — просто заходьте у вагон.</div>`;
+    }, { icon: "map", cls: "map-modal" });
+  }
+
   openMap() {
     const g = this.game;
     if (!g) return;

@@ -3,7 +3,7 @@ import { TILE, gameHour, makeCanvas, MAX_PLAYERS, escapeHtml, setHourOverride, h
 import { loadProfile, saveProfile, flushProfile } from "./profile.js";
 import { UI, CharEditor, coinHtml, IS_TOUCH } from "./ui.js";
 import { installTextures, ico, iconUrl } from "./icons.js";
-import { Game } from "./game.js";
+import { Game, nextAvalanche } from "./game.js";
 import { Net, fetchRooms } from "./net.js";
 import { buildMap, MAP_INFO } from "./maps.js";
 import { OBJ } from "./world.js";
@@ -294,7 +294,7 @@ function exitToMenu() {
 }
 
 // отладка из консоли: snow.hour(22), snow.game.player
-window.snow = { get game() { return game; }, hour: setHourOverride, profile };
+window.snow = { get game() { return game; }, hour: setHourOverride, profile, nextAvalanche };
 
 window.addEventListener("beforeunload", () => net?.close());
 // при закрытии вкладки или сворачивании приложения — сразу сохраняем в облако

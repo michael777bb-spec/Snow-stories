@@ -820,3 +820,14 @@ body.building .joy-zone, body.building .joy { display: none !important; }
 .of-name:disabled { opacity: .55; }
 .of-btns { display: flex; gap: 4px; flex-wrap: wrap; }
 .of-btns .btn { flex: 1 1 auto; padding: 4px 4px; font-size: 7px; min-width: 0; }
+.route-map { display: grid; place-items: center; padding: 6px; background: #c9b27e; border: 3px solid #5a4630; margin-bottom: 8px; }
+.route-map img { width: min(640px, 82vw); image-rendering: pixelated; display: block; }
+
+/* тривога: лавина / буран */
+.alert { position: absolute; top: calc(78px + var(--safe-t, 0px)); left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 8px; max-width: min(92vw, 720px); padding: 8px 14px; font-size: 10px; line-height: 1.5; color: #fff; background: #8a1f2d; border: 3px solid #ff6a6a; box-shadow: 0 4px 0 rgba(0,0,0,.4); pointer-events: none; text-align: center; }
+.alert.warn { animation: alertBlink 0.8s steps(2) infinite; }
+.alert.danger { background: #b8302f; border-color: #fff2a8; animation: alertBlink 0.45s steps(2) infinite; }
+.alert.safe { background: #24418f; border-color: #9fd8ff; animation: none; }
+.alert img.pi { width: 18px; height: 18px; }
+@keyframes alertBlink { 50% { filter: brightness(1.35); } }
+@media (max-height: 520px) { .alert { top: 54px; font-size: 8px; padding: 5px 10px; } }

@@ -73,7 +73,9 @@ function station(b, o) {
   const st = b.building("station", o.x, o.y, 12, {
     sign: "station", wall: o.style === "log" ? "wood" : "cream", style: o.style === "log" ? "log" : undefined, roof: "#2c4a9a", doorW: 22, awning: "#2c4a9a", seed: o.x * 5 + o.y,
   });
-  b.interact(st.door.tx, st.door.ty, "timetable", "Розклад потягів", {}, 16);
+  const scene = `station:${b.id}`;
+  b.interact(st.door.tx, st.door.ty, "door", o.name, { to: scene, place: "station", name: o.name });
+  b.places.push({ scene, kind: "station", name: o.name, door: st.door });
   b.label(st.door.tx, o.y - 1, o.name);
   // лавки та ліхтарі на пероні
   for (let x = px0 + 3; x < px1 - 3; x += 9) {
@@ -447,6 +449,7 @@ const NPC_LOOKS = {
   baristaB: { skin: 3, hair: 0, hairColor: 0, hat: "beanie", hatColor: 14, coat: "sweater", coatColor: 4, scarf: -1, pants: 11, boots: 12, glasses: "round" },
   seller: { skin: 2, hair: 5, hairColor: 6, hat: "none", hatColor: 0, coat: "coat", coatColor: 3, scarf: 1, pants: 6, boots: 12, glasses: "none" },
   post: { skin: 1, hair: 0, hairColor: 5, hat: "ushanka", hatColor: 6, coat: "parka", coatColor: 6, scarf: 0, pants: 11, boots: 12, glasses: "round" },
+  cashier: { skin: 0, hair: 5, hairColor: 2, hat: "none", hatColor: 6, coat: "coat", coatColor: 6, scarf: 2, pants: 11, boots: 11, glasses: "round", g: "f" },
   conductor: { skin: 1, hair: 2, hairColor: 1, hat: "beanie", hatColor: 6, coat: "coat", coatColor: 6, scarf: 2, pants: 11, boots: 11, glasses: "none", g: "f" },
   driver: { skin: 2, hair: 0, hairColor: 4, hat: "ushanka", hatColor: 6, coat: "parka", coatColor: 6, scarf: 2, pants: 11, boots: 11, glasses: "none", g: "m" },
 };
@@ -735,6 +738,24 @@ export function buildInterior(scene, houseInfo) {
       wallColor: wallColors[num % wallColors.length], wallWindows: wins,
       spawn: { x: dx * TILE + 8, y: 8 * TILE + 8 },
       floorArea: [1, 3, 10, 6],
+    });
+  }
+  if (kind === "station") {
+    // зал очікування: каса, табло відправлень, карта залізниці, лавки
+    const { b, dx, wins } = interiorShell(scene, 18, 11, { windows: [12, 15], floor: T.CHECKER });
+    b.add("counter", 1, 4, { w: 5 });
+    b.interact(3, 5, "cashier", "Каса", {}, 16);
+    b.interact(9, 3, "timetable", "Табло відправлень", {}, 22);
+    b.interact(14, 3, "routemap", "Карта залізниці", {}, 20);
+    for (const [x, y] of [[7, 6], [11, 6], [7, 8], [11, 8]]) b.add("bench", x, y, {});
+    b.add("f_plant", 1, 8, { v: 1 }); b.add("f_plant", 16, 8, { v: 1 }); b.add("f_xtree", 16, 3);
+    b.add("f_counter", 15, 6, { v: 2 }); // автомат із кавою
+    b.add("f_rug", 8, 4, { v: 1 });
+    return b.build({
+      name: "Вокзал", interior: "station", wallColor: "#e6dcc6", wallWindows: wins,
+      stationOf: key,
+      spawn: { x: dx * TILE + 8, y: 9 * TILE + 8 },
+      npcSpawns: [{ kind: "person", x: 3 * TILE + 8, y: 3 * TILE + 12, look: NPC_LOOKS.cashier, name: "Касирка Оля", static: true, talk: "cashier" }],
     });
   }
   if (kind === "cafe") {

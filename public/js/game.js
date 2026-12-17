@@ -1,5 +1,5 @@
 // Игровой движок: цикл, движение, отрисовка, свет, мультиплеер, работы
-import { TILE, clamp, lerp, smooth, makeCanvas, gameHour, nightness, duskness, dist, setServerTime, now as worldNow, DAY_MS, mix, g as gw, PAL } from "./util.js";
+import { TILE, clamp, lerp, smooth, makeCanvas, gameHour, nightness, duskness, dist, setServerTime, now as worldNow, DAY_MS, mix, g as gw, PAL, hash2, clockText } from "./util.js";
 import { iconCanvas, drawPaperMap } from "./icons.js";
 import { getCharSprite, CAX, CAY, drawHeld, ITEMS, itemIcon, ageDrop } from "./sprites.js";
 import { T, OBJ, FURN, isSolid, tileAt, makeObject, prepareObject, renderGround, seatFace, furnDims, liftChair, furnIcon } from "./world.js";
@@ -48,6 +48,30 @@ function lightSprite(c, r, halo) {
   x.fillStyle = g; x.fillRect(0, 0, r * 2, r * 2);
   LIGHT_SPR.set(key, cv);
   return cv;
+}
+
+// ---------- лавина й буран ----------
+// розклад однаковий для всіх гравців кімнати (від часу сервера): у кожному 15-хвилинному проміжку
+// подія буває з імовірністю ~50%; спершу попередження, потім буран, посеред бурану сходить лавина
+const AVA = { slot: 900, warn: 45, storm: 110, waveAt: 45, waveDur: 7 };
+const MAP_NUM = { amela: 1, aurora: 2, winterfell: 3 };
+function avalancheAt(sec, mapId) {
+  const slot = Math.floor(sec / AVA.slot);
+  for (const k of [slot, slot - 1]) {
+    if (hash2(k, MAP_NUM[mapId] || 0, 31) >= 0.5) continue;
+    const start = k * AVA.slot + 200 + Math.floor(hash2(k, MAP_NUM[mapId] || 0, 47) * 500);
+    const rel = sec - start;
+    if (rel >= -AVA.warn && rel < AVA.storm) return { rel, start, phase: rel < 0 ? "warn" : "storm" };
+  }
+  return null;
+}
+export function nextAvalanche(sec, mapId) {
+  for (let k = Math.floor(sec / AVA.slot); k < Math.floor(sec / AVA.slot) + 40; k++) {
+    if (hash2(k, MAP_NUM[mapId] || 0, 31) >= 0.5) continue;
+    const start = k * AVA.slot + 200 + Math.floor(hash2(k, MAP_NUM[mapId] || 0, 47) * 500);
+    if (start > sec) return start;
+  }
+  return null;
 }
 
 function emoteState(pl, now) {
@@ -236,6 +260,7 @@ export class Game {
     else this.updatePlayer(dt);
     this.updatePet(dt);
     this.updateTrain(dt);
+    this.updateAvalanche(dt);
     this.updateWarmth(dt);
     this.updateJobs(dt);
     this.updateRemotes(dt);
@@ -290,6 +315,11 @@ export class Game {
       if (has) this.standUp();
       else return;
     }
+    if (p.buried) {
+      this.current = null; p.moving = false; p.vx = p.vy = 0;
+      this.ui.setPrompt("Вас засипало снігом!");
+      return;
+    }
     if (p.climb) {
       this.updateClimb(dt, has);
       return;
@@ -308,7 +338,7 @@ export class Game {
       return;
     }
     const onIce = tileAt(this.map, p.x, p.y) === T.ICE;
-    const cold = 1;
+    const cold = this.avalanche?.phase === "storm" && this.isOutside() ? 0.6 : 1; // проти вітру йти важко
     const boost = this.time < p.speedUntil ? 1.3 : 1;
     const running = this.held("shift") || this.touchRun;
     if (onIce) {
@@ -453,6 +483,8 @@ export class Game {
       }
       case "sleep": return "Поспати";
       case "climb": return "Залізти на ялинку";
+      case "cashier": return "Каса: запитати про квитки";
+      case "routemap": return "Подивитися карту залізниці";
       case "train": return `Сісти в потяг до ${this.map.rail.destName} (відправлення через ${Math.max(1, Math.ceil(it.st.left))} с)`;
       case "timetable": return "Розклад потягів";
       case "talk": return it.npc.talk === "conductor" ? "Попросити чаю в провідниці" : "Поговорити з машиністом";
@@ -485,6 +517,7 @@ export class Game {
       case "door": this.enterScene(it.to, { tx: it.tx, ty: it.ty }); break;
       case "exit":
         if (this.map.train && this.trainElapsed() >= 0) { this.ui.toast("Двері зачинені — потяг у дорозі"); sfx("error"); break; }
+        if (this.avalanche && !this.map.forest) this.ui.toast("Обережно: надворі буран і лавина! Краще перечекати всередині");
         this.exitInterior(); break;
       case "train": this.boardTrain(it.st); break;
       case "timetable": this.showTimetable(); break;
@@ -501,6 +534,8 @@ export class Game {
       case "reindeer": this.feedReindeer(); break;
       case "sit": this.sitOn(it.o); break;
       case "climb": this.climbUp(it.o); break;
+      case "cashier": this.talkTo(this.npcs.get(this.sceneId)?.find((n) => n.talk === "cashier") || { talk: "cashier" }); break;
+      case "routemap": this.ui.openRouteMap(); break;
       case "rent": this.startDescent(it.gear); break;
       case "lift": this.startLift(it.dir); break;
       case "ride": this.mountDeer(it.npc); break;
@@ -610,6 +645,125 @@ export class Game {
       const e = f.dir === "up" ? L.top : L.bottom;
       p.x = e.x; p.y = e.y; p.dir = 0;
       this.ui.toast(f.dir === "up" ? "Лижна база: беріть лижі чи санки!" : "Ви біля фінішу траси");
+    }
+  }
+
+  // ---------- лавина ----------
+  isOutside() { return !this.map.interior && !this.map.train; }
+
+  updateAvalanche(dt) {
+    const sec = worldNow() / 1000;
+    const av = avalancheAt(sec, this.mapId);
+    const prev = this.avalanche;
+    this.avalanche = av;
+    const p = this.player, outside = this.isOutside();
+    const chat = (text) => this.ui.addChat({ sys: true, text });
+    // переходи між фазами
+    const ph = av ? av.phase : null, pph = prev ? prev.phase : null;
+    if (ph !== pph) {
+      if (ph === "warn") { chat("⚠ Штормове попередження! Наближається буран, з гір може зійти лавина. Сховайтеся в будь-якому приміщенні"); sfx("siren"); }
+      else if (ph === "storm") { chat("❄ Почався сильний буран! Не виходьте надвір"); sfx("wind"); }
+      else if (!ph && pph === "storm") { chat("Буран минув. Можна виходити — обережно, багато снігу!"); this.ui.toast("Буран минув!"); }
+    }
+    if (!av) { this.ui.setAlert(null); return; }
+    // лавина: снігова хвиля котиться з гір униз по всій карті
+    av.waveY = null;
+    if (ph === "storm" && av.rel >= AVA.waveAt && av.rel < AVA.waveAt + AVA.waveDur && outside) {
+      const u = (av.rel - AVA.waveAt) / AVA.waveDur;
+      av.waveY = lerp(-120, this.map.h * TILE + 120, u);
+      if (!this._rumbled) { this._rumbled = true; sfx("rumble"); }
+      if (!p.buried && !this.cutscene && Math.abs(p.y - av.waveY) < 28) this.bury();
+    }
+    if (av.rel > AVA.waveAt + AVA.waveDur) this._rumbled = false;
+    // вітер
+    this._windT = (this._windT || 0) - dt;
+    if (ph === "storm" && this._windT <= 0) { this._windT = outside ? 1.4 : 3; sfx("wind", outside ? 1 : 0.3); }
+    // засипаний: через 2 с — рятувальники
+    if (p.buried && this.time - p.buried.t0 > 2 && !p.buried.rescuing) {
+      p.buried.rescuing = true;
+      this.cutscene = { type: "fade", t: 0, dur: 3, text: "Вас засипало лавиною . . .", mid: () => this.rescue() };
+    }
+    // банер
+    const left = Math.max(0, Math.ceil(av.phase === "warn" ? -av.rel : AVA.storm - av.rel));
+    if (ph === "warn") this.ui.setAlert(`ЗАГРОЗА ЛАВИНИ! Буран за ${left} с — сховайтеся в приміщенні (кафе, крамниця, вокзал, будинок)`, "warn");
+    else if (av.waveY != null) this.ui.setAlert("ЛАВИНА СХОДИТЬ! Тікайте всередину!", "danger");
+    else if (outside) this.ui.setAlert(`БУРАН! Ви надворі — швидше всередину! (ще ${left} с)`, "danger");
+    else this.ui.setAlert(`За вікном буран — залишайтеся всередині (ще ${left} с)`, "safe");
+  }
+
+  bury() {
+    const p = this.player;
+    this.dismount(); p.sit = null; p.climb = null; p.held = ""; p.lift = null; p.ride = null; p.sleep = null;
+    p.buried = { t0: this.time };
+    sfx("hit");
+    this.ui.toast("Вас накрило лавиною!");
+  }
+
+  // рятувальники відкопують і відводять у найближче приміщення
+  rescue() {
+    const p = this.player;
+    p.buried = null;
+    if (this.sceneId !== "out") this.exitInterior();
+    const kinds = ["cafe", "station", "shop", "post", "kota"];
+    const pl = this.outdoor.places.filter((x) => kinds.includes(x.kind) && x.door)
+      .sort((a, b) => dist(p.x, p.y, a.door.tx * TILE, a.door.ty * TILE) - dist(p.x, p.y, b.door.tx * TILE, b.door.ty * TILE))[0];
+    const fee = Math.min(10, this.profile.coins);
+    if (fee) addCoins(this.profile, -fee, "рятувальникам (лавина)");
+    if (pl) this.enterScene(pl.scene, pl.door);
+    this.ui.toast(`Рятувальники відкопали вас і відвели в «${pl?.name || "укриття"}»${fee ? ` (−${fee} ❄ за порятунок)` : ""}. Перечекайте буран тут!`);
+  }
+
+  // засипаний снігом: видно лише голову з кучугури
+  drawBuried(v, pl, X, Y) {
+    const look = pl.look || this.profile.look;
+    const spr = getCharSprite(look, 0, 0, false, false);
+    const dr = ageDrop(look), x0 = X(pl.x), y0 = Y(pl.y);
+    // голова визирає з кучугури
+    v.drawImage(spr, 0, dr, spr.width, 15, x0 - CAX, y0 - 23, spr.width, 15);
+    const mound = (rw, rh, oy, col) => { v.fillStyle = col; for (let y = 0; y < rh; y++) { const w = Math.round(rw * Math.sqrt(1 - ((y - rh + 1) / rh) ** 2)); v.fillRect(x0 - w, y0 - rh + oy + y, w * 2, 1); } };
+    mound(15, 13, 1, "#7f96bb");
+    mound(14, 12, 1, "#f4f8ff");
+    v.fillStyle = "#dfe8f4"; v.fillRect(x0 - 12, y0 - 1, 24, 2);
+    v.fillStyle = "#c8d6ea"; v.fillRect(x0 - 7, y0 - 6, 3, 1); v.fillRect(x0 + 4, y0 - 4, 4, 1);
+    if (Math.floor(this.time * 3) % 2) { v.fillStyle = "#ffffff"; v.fillRect(x0 + 8, y0 - 16, 2, 2); }
+  }
+
+  // буран надворі: білий серпанок, косий сніг, снігова хвиля лавини
+  drawStorm(v, X, Y, night, t) {
+    const av = this.avalanche;
+    if (!av || !this.isOutside()) return;
+    const vw = this.vw, vh = this.vh;
+    const k = av.phase === "warn" ? clamp((av.rel + AVA.warn) / AVA.warn, 0, 1) * 0.3
+      : clamp(av.rel / 6, 0.3, 1) * clamp((AVA.storm - av.rel) / 10, 0, 1);
+    v.fillStyle = night > 0.5 ? `rgba(150,165,205,${0.5 * k})` : `rgba(236,241,249,${0.58 * k})`;
+    v.fillRect(0, 0, vw, vh);
+    const n = Math.round(420 * k);
+    v.fillStyle = "rgba(255,255,255,0.92)";
+    for (let i = 0; i < n; i++) {
+      const sp = 1 + (i % 5) * 0.3;
+      const x = ((i * 97.13 + t * 240 * sp) % (vw + 60)) - 30, y = ((i * 53.71 + t * 80 * sp + i * 13) % (vh + 20)) - 10;
+      v.fillRect(Math.floor(x), Math.floor(y), i % 3 === 0 ? 4 : 2, 1);
+    }
+    if (av.waveY != null) {
+      // снігова маса з чітким фронтом, тінню попереду й грудками, що летять
+      const wy = Y(av.waveY);
+      v.fillStyle = "rgba(40,60,110,0.28)"; v.fillRect(0, wy, vw, 10);
+      for (let x = 0; x < vw; x += 2) {
+        const edge = Math.round(wy + Math.sin(x * 0.13 + t * 9) * 5 + hash2(x, 3, 9) * 6);
+        v.fillStyle = "#d4e0f1"; v.fillRect(x, edge - 110, 2, 110);
+        v.fillStyle = "#eef4fc"; v.fillRect(x, edge - 110, 2, 60);
+        // смуги руху снігової маси
+        for (let k = 0; k < 6; k++) { const sy = edge - 100 + ((k * 17 + Math.floor(t * 70) + (x >> 3) * 3) % 96); v.fillStyle = k % 2 ? "#b8c9e2" : "#ffffff"; v.fillRect(x, sy, 2, 2); }
+        v.fillStyle = "#a8bcd9"; v.fillRect(x, edge - 16 + Math.round(hash2(x, 7, 9) * 6), 2, 4);
+        v.fillStyle = "#5f789f"; v.fillRect(x, edge - 4, 2, 4);
+        if (hash2(x, 5, 9) < 0.2) { v.fillStyle = "#9fb4d4"; v.fillRect(x, edge - 60 + Math.round(hash2(x, 6, 9) * 40), 2, 4); }
+      }
+      for (let i = 0; i < 60; i++) {
+        const bx = (i * 37 + t * 90 * (1 + (i % 3))) % vw, by = wy - 8 + ((i * 17 + t * 160) % 30);
+        v.fillStyle = "#7f96bb"; v.fillRect(Math.floor(bx), Math.floor(by) + 1, 4, 3);
+        v.fillStyle = "#ffffff"; v.fillRect(Math.floor(bx), Math.floor(by), 4, 3);
+      }
+      v.fillStyle = "rgba(255,255,255,0.3)"; v.fillRect(0, 0, vw, Math.max(0, wy - 110));
     }
   }
 
@@ -820,6 +974,25 @@ export class Game {
     void night;
   }
 
+  // зал очікування: велике табло відправлень, годинник, карта залізниці
+  drawStationWalls(v, X, Y, t, hour) {
+    const r = (x, y, w, h, c) => { v.fillStyle = c; v.fillRect(X(x), Y(y), w, h); };
+    // табло
+    r(6 * 16 - 2, 3, 104, 38, "#3a3d48"); r(6 * 16, 5, 100, 34, "#0b0c10");
+    for (let i = 0; i < 3; i++) r(6 * 16 + 2, 15 + i * 8, 96, 1, "#1b1d26");
+    // годинник з реальним ігровим часом
+    const cx = 4 * 16, cy = 18, h = gameHour();
+    r(cx - 9, cy - 9, 18, 18, "#3a3d48"); r(cx - 8, cy - 8, 16, 16, "#f2ead8");
+    const hand = (len, ang, col) => { for (let k = 0; k <= len; k++) r(cx + Math.round(Math.sin(ang) * k), cy - Math.round(Math.cos(ang) * k), 1, 1, col); };
+    hand(4, ((h % 12) / 12) * Math.PI * 2, "#1b1d26"); hand(6, ((h % 1)) * Math.PI * 2, "#d63c3c");
+    // карта залізниці на стіні
+    const mx = 13 * 16 - 4, my = 6;
+    r(mx - 2, my - 2, 44, 34, "#5a4630"); r(mx, my, 40, 30, "#e9d9b0");
+    v.strokeStyle = "#3a2a1a"; v.lineWidth = 1; v.beginPath(); v.moveTo(X(mx + 6) + 0.5, Y(my + 24) + 0.5); v.quadraticCurveTo(X(mx + 20), Y(my + 22), X(mx + 33) + 0.5, Y(my + 8) + 0.5); v.stroke();
+    r(mx + 4, my + 22, 4, 4, "#d63c3c"); r(mx + 31, my + 6, 4, 4, "#f0c544");
+    for (let i = 0; i < 4; i++) r(mx + 26 + i * 3, my + 20 - (i % 2) * 2, 2, 2, "#9a8a70");
+  }
+
   // перехід між вагоном і кабіною (обидва — частини одного рейсу)
   switchScene(scene, x, y) {
     sfx("door");
@@ -839,8 +1012,18 @@ export class Game {
     this.ui.onSceneChange(this);
   }
 
+  // де зараз потяг Amela → Northland на маршруті (0..1) — для карти залізниці
+  railNow() {
+    const sec = worldNow() / 1000, idx = Math.floor(sec / TRAIN.cycle);
+    for (const k of [idx, idx - 1, idx - 2]) {
+      const e = sec - departAt(k);
+      if (e >= 0 && e < TRAIN.ride) return { u: this.trainDist(e) / this.trainDist(TRAIN.ride) };
+    }
+    return null;
+  }
+
   showTimetable() {
-    const rail = this.map.rail;
+    const rail = this.outdoor.rail;
     const st = trainState(worldNow() / 1000, rail.stopX);
     const ride = Math.round(TRAIN.ride / 60 * 10) / 10;
     let msg;
@@ -852,6 +1035,15 @@ export class Game {
 
   talkTo(n) {
     const t = this.time;
+    if (n.talk === "cashier") {
+      const rail = this.outdoor.rail, st = trainState(worldNow() / 1000, rail.stopX);
+      const lines = st.state === "boarding"
+        ? [`Потяг до ${rail.destName} уже на пероні — біжіть, ще ${Math.ceil(st.left)} с!`, "Квиток безкоштовний — заходьте у будь-який вагон!"]
+        : [`Наступний до ${rail.destName} — за ${Math.ceil(st.next ?? 60)} с`, "Квитки безкоштовні, гарної дороги!", "Під час бурану чекайте тут — у залі тепло"];
+      n.say = { text: lines[Math.floor(t * 3) % lines.length], until: t + 3.5 };
+      sfx("chat");
+      return;
+    }
     if (n.talk === "conductor") {
       if (this._teaScene === this.sceneId) { n.say = { text: "Ще чаю? Ви вже маєте!", until: t + 2.5 }; return; }
       this._teaScene = this.sceneId;
@@ -2021,7 +2213,7 @@ export class Game {
     if (!this.net?.online) return;
     const p = this.player;
     const sc = this.cutscene?.type === "ride" ? "ride" : this.sceneId;
-    const st = { x: Math.round(p.x), y: Math.round(p.y), d: p.dir, m: p.moving ? 1 : 0, sc, a: p.climb ? "climb" : p.sleep ? "sleep" : p.lift ? "lift" : p.ride ? p.ride.gear : p.mount ? "deer" : p.sit ? (p.sit.face === "up" ? "situp" : "sit") : this.jobs.fishing ? "fish" : "", h: p.held || "", r: this.roleId() };
+    const st = { x: Math.round(p.x), y: Math.round(p.y), d: p.dir, m: p.moving ? 1 : 0, sc, a: p.buried ? "buried" : p.climb ? "climb" : p.sleep ? "sleep" : p.lift ? "lift" : p.ride ? p.ride.gear : p.mount ? "deer" : p.sit ? (p.sit.face === "up" ? "situp" : "sit") : this.jobs.fishing ? "fish" : "", h: p.held || "", r: this.roleId() };
     if (this.petSitting()) st.ps = [Math.round(this.pet.x), Math.round(this.pet.y)];
     const key = JSON.stringify(st);
     const now = this.time;
@@ -2119,6 +2311,8 @@ export class Game {
     const inset = this.build ? ((this.viewInsetBottom || 0) * this.dpr) / this.zoom : 0;
     cy += inset / 2;
     cy = mh <= vh - inset ? (mh - vh) / 2 + inset / 2 : clamp(cy, top, mh - vh + inset);
+    const avw = this.avalanche?.waveY;
+    if (avw != null && this.isOutside()) { const d = Math.abs(avw - p.y); if (d < 260) { const k = (1 - d / 260) * 3; cx += Math.round(Math.sin(t * 47) * k); cy += Math.round(Math.cos(t * 39) * k); } }
     if (map.train) { const e = this.trainElapsed(); if (e > 0 && e < TRAIN.ride - 3) cy += Math.floor(t * 3.1) % 7 === 0 ? 1 : 0; }
     this.camX = Math.round(cx); this.camY = Math.round(cy);
     const X = (x) => Math.round(x - this.camX), Y = (y) => Math.round(y - this.camY);
@@ -2140,6 +2334,7 @@ export class Game {
 
     // стіни вагона з вікнами
     if (map.train) this.drawTrainWalls(v, X, Y, t, hour);
+    if (map.interior === "station") this.drawStationWalls(v, X, Y, t, hour);
     // окна в интерьере
     if (map.wallWindows) {
       const sky = skyColors(hour);
@@ -2151,6 +2346,10 @@ export class Game {
         if (night > 0.3) for (let i = 0; i < 4; i++) { v.fillStyle = `rgba(255,255,255,${night * (0.5 + 0.5 * Math.sin(t * 2 + i * 3))})`; v.fillRect(X(w.x + 3 + i * 7), Y(w.y + 3 + (i % 2) * 5), 1, 1); }
         v.fillStyle = "#ffffff"; v.fillRect(X(w.x), Y(w.y + w.h - 3), w.w, 3);
         v.fillStyle = "#f2ead8"; v.fillRect(X(w.x + w.w / 2 - 1), Y(w.y), 2, w.h); v.fillRect(X(w.x), Y(w.y + w.h / 2 - 1), w.w, 2);
+        if (this.avalanche?.phase === "storm") {
+          v.fillStyle = "rgba(240,245,252,0.75)"; v.fillRect(X(w.x), Y(w.y), w.w, w.h);
+          v.fillStyle = "#ffffff"; for (let i = 0; i < 10; i++) v.fillRect(X(w.x) + Math.floor((i * 7 + t * 60) % w.w), Y(w.y) + (i * 5) % w.h, 3, 1);
+        }
         v.fillStyle = "#a33a2f"; v.fillRect(X(w.x - 4), Y(w.y - 4), 5, w.h + 8); v.fillRect(X(w.x + w.w - 1), Y(w.y - 4), 5, w.h + 8);
       }
     }
@@ -2284,6 +2483,7 @@ export class Game {
 
     // освещение
     this.drawLighting(v, night, dusk, t, X, Y);
+    this.drawStorm(v, X, Y, night, t);
 
     // стрелка к посылке
     // вывод на экран
@@ -2352,10 +2552,11 @@ export class Game {
   }
 
   drawPerson(v, pl, X, Y, self) {
-    const act = self ? (pl.climb ? "climb" : pl.sleep ? "sleep" : pl.lift ? "lift" : pl.ride ? pl.ride.gear : pl.mount ? "deer" : "") : pl.a;
+    const act = self ? (pl.buried ? "buried" : pl.climb ? "climb" : pl.sleep ? "sleep" : pl.lift ? "lift" : pl.ride ? pl.ride.gear : pl.mount ? "deer" : "") : pl.a;
     if (act === "deer") return this.drawRider(v, pl, X, Y, self);
     if (act === "sleep") return this.drawSleeper(v, pl, X, Y, self);
     if (act === "climb") return this.drawClimber(v, pl, X, Y, self);
+    if (act === "buried") return this.drawBuried(v, pl, X, Y);
     const sit = self ? !!pl.sit : pl.a === "sit" || pl.a === "situp" || pl.a === "sled";
     const moving = self ? pl.moving : pl.m;
     let dir = self ? pl.dir : pl.d | 0;
@@ -2919,6 +3120,20 @@ export class Game {
       if (!n.name) continue;
       const top = this.nameplate(ctx, SX(n.x), SY(n.y - 30), n.name, { npc: true });
       if (n.say && this.time < n.say.until) this.bubble(ctx, n.say.text, SX(n.x), top, fs, false);
+    }
+    // табло відправлень у залі вокзалу
+    if (this.map.interior === "station" && this.outdoor.rail) {
+      const rail = this.outdoor.rail, st = trainState(worldNow() / 1000, rail.stopX);
+      const mmss = (n) => String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(Math.max(0, Math.ceil(n % 60)) % 60).padStart(2, "0");
+      const dest = rail.destName.toUpperCase();
+      const stTxt = st.state === "boarding" ? `ПОСАДКА ${mmss(st.left)}` : st.state === "arriving" ? "ПРИБУВАЄ" : st.state === "departing" ? "ВІДПРАВЛЕНО" : `ЧЕРЕЗ ${mmss(st.next ?? 0)}`;
+      const blink = st.state === "boarding" && Math.floor(this.time * 2) % 2 === 0;
+      this.text(ctx, "ВІДПРАВЛЕННЯ", SX(6 * 16 + 50), SY(12), fs * 0.62, "#9dffc8", "center", "rgba(0,0,0,0)");
+      this.text(ctx, `→ ${dest}`, SX(6 * 16 + 4), SY(22), fs * 0.62, "#ffae3c", "left", "rgba(0,0,0,0)");
+      this.text(ctx, stTxt, SX(6 * 16 + 96), SY(22), fs * 0.62, blink ? "#fff2a8" : "#ffae3c", "right", "rgba(0,0,0,0)");
+      this.text(ctx, "ПЕРОН 1 · БЕЗКОШТОВНО", SX(6 * 16 + 4), SY(30), fs * 0.55, "#ffae3c", "left", "rgba(0,0,0,0)");
+      const av = this.avalanche;
+      this.text(ctx, av ? (av.phase === "warn" ? "! ЗАГРОЗА ЛАВИНИ !" : "! БУРАН — НЕ ВИХОДЬТЕ !") : "ГАРНОЇ ДОРОГИ!", SX(6 * 16 + 50), SY(38), fs * 0.55, av ? "#ff6a6a" : "#9dffc8", "center", "rgba(0,0,0,0)");
     }
     // табло у вагоні: напрямок, швидкість, час до прибуття
     if (this.map.train && !this.map.train.cab) {
