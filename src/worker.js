@@ -112,7 +112,7 @@ export class GameRoom extends DurableObject {
   // ---------- час кімнати і пропуск ночі ----------
   roomNow() { return Date.now() + this.shift; }
   roomHour() { return (((this.roomNow() % DAY_MS) / DAY_MS) * 24 + 9) % 24; }
-  isNight() { const h = this.roomHour(); return h >= 19.5 || h < 5.5; }
+  isNight() { const h = this.roomHour(); return h >= 16.5 || h < 5.5; } // від заходу сонця
 
   // якщо спить більшість гравців кімнати — ніч минає
   checkSleep() {

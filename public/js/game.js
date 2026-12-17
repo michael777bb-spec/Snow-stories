@@ -802,13 +802,13 @@ export class Game {
   }
 
   // ---------- сон і пропуск ночі ----------
-  isNightHour(h = gameHour()) { return h >= 19.5 || h < 5.5; }
+  isNightHour(h = gameHour()) { return h >= 16.5 || h < 5.5; } // від заходу сонця до світанку
 
   sleep(o) {
     const p = this.player;
     if (!o || !this.isNightHour()) {
       // вдень — коротка дрімота
-      this.cutscene = { type: "fade", t: 0, dur: 2.4, text: "Z z z . . .", mid: () => { this.ui.toast("Ви чудово відпочили! Ночі пропускаються, коли спить більшість гравців"); } };
+      this.cutscene = { type: "fade", t: 0, dur: 2.4, text: "Z z z . . .", mid: () => { this.ui.toast("Ви трохи подрімали. Ще рано — лягти на ніч можна із заходом сонця, з 16:30"); } };
       return;
     }
     this.dismount();
