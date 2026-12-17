@@ -1034,12 +1034,107 @@ function furnSprite(id, v = 0, face = null) {
 }
 
 // ---------- повернуті меблі ----------
+// скільки рядків зверху (відносно підлоги речі) лишається як спереду, коли річ стоїть задом: кришка плити, раковина, лампа...
+const BACK_KEEP = { stove: 1, sink: 1, counter: 1, washbasin: 4, dresser: -6, nightstand: -2, bathtub: 10, washer: 0, cat: 4, gifts: 3 };
+function backView(base, cut) {
+  const W = base.width, H = base.height;
+  const [c, ctx] = makeCanvas(W, H);
+  ctx.drawImage(base, 0, 0);
+  const img = ctx.getImageData(0, 0, W, H), d = img.data;
+  const isLine = (i) => d[i + 3] === 220 && d[i] === 22 && d[i + 1] === 26 && d[i + 2] === 44;
+  // основний колір задньої стінки — найчастіший колір під лінією зрізу
+  const count = new Map();
+  let best = null, bn = 0;
+  for (let y = Math.max(0, cut); y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (d[i + 3] < 200 || isLine(i)) continue;
+    const k = (d[i] >> 3) + "," + (d[i + 1] >> 3) + "," + (d[i + 2] >> 3);
+    const n = (count.get(k) || 0) + 1; count.set(k, n);
+    if (n > bn) { bn = n; best = [d[i], d[i + 1], d[i + 2]]; }
+  }
+  if (!best) return base;
+  const dark = best.map((x) => Math.round(x * 0.82)), light = best.map((x) => Math.min(255, Math.round(x * 1.12 + 10)));
+  for (let x = 0; x < W; x++) {
+    let first = true;
+    for (let y = Math.max(0, cut); y < H; y++) {
+      const i = (y * W + x) * 4;
+      if (d[i + 3] < 200 || isLine(i)) { first = true; continue; }
+      const col = first ? light : (x % 8 === 0 ? dark : best);
+      d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2];
+      first = false;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
 // коробка в перспективі 3/4: кришка (top) і торець, що дивиться на нас (front)
 function sbox(p, o, hgt, top, front, x = 1, w = 14, y = 2, d = 28) {
   p(x, o + y - hgt, w, d, top); p(x, o + y + d - hgt, w, hgt, front);
   p(x, o + y - hgt, w, 1, shade(top, 0.15));
 }
 const SIDE_VIEWS = {
+  // ---------- речі на одну клітинку: та сама висота, що й спереду; бокова стінка + деталі з боку, куди дивиться річ ----------
+  stove: [8, (p, o, L, v) => {
+    const ap = APPL[v % 6];
+    p(1, o - 6, 14, 7, "#c8ccd6"); p(1, o - 6, 14, 1, "#e4e8ee");
+    for (const [x, y] of [[3, -5], [9, -5], [3, -2], [9, -2]]) p(x, o + y, 4, 2, "#2a2d38");
+    p(4, o - 5, 2, 1, "#ff6a3c");
+    p(1, o + 1, 14, 14, ap); p(L ? 13 : 1, o + 1, 2, 14, shade(ap, -0.15));
+    p(L ? 0 : 14, o + 5, 2, 8, "#2a2d38"); p(L ? 0 : 15, o + 8, 1, 3, "#ff9a3c"); p(L ? 2 : 13, o + 5, 1, 8, "#a0a8b4");
+    for (let y = o + 2; y < o + 5; y += 2) p(L ? 0 : 15, y, 1, 1, "#2a2d38");
+    p(2, o + 15, 2, 1, "#2a2d38"); p(12, o + 15, 2, 1, "#2a2d38");
+  }],
+  fridge: [16, (p, o, L, v) => {
+    const ap = APPL[v % 6];
+    p(2, o - 15, 12, 30, ap); p(2, o - 15, 12, 2, shade(ap, 0.15)); p(L ? 12 : 2, o - 13, 2, 28, shade(ap, -0.12));
+    p(2, o - 5, 12, 1, shade(ap, -0.08));
+    p(L ? 1 : 14, o - 12, 1, 5, "#a0a8b4"); p(L ? 1 : 14, o - 2, 1, 8, "#a0a8b4"); p(L ? 1 : 14, o - 5, 1, 1, shade(ap, -0.3));
+  }],
+  sink: [8, (p, o, L, v) => {
+    const w = WOODS[v % 5];
+    p(1, o + 1, 14, 14, w); p(L ? 12 : 1, o + 1, 3, 14, shade(w, -0.15));
+    p(L ? 0 : 14, o + 3, 2, 11, shade(w, 0.12)); p(L ? 0 : 15, o + 7, 1, 2, "#f0c544");
+    p(0, o - 5, 16, 6, "#d8dce4"); p(0, o - 5, 16, 1, "#f2f4f8"); p(4, o - 4, 8, 4, "#8a9aaa"); p(5, o - 3, 6, 2, "#6a7a8a");
+    p(L ? 12 : 2, o - 8, 2, 5, "#a0a8b4"); p(L ? 10 : 4, o - 8, 2, 1, "#a0a8b4"); p(L ? 10 : 5, o - 7, 1, 1, "#7ac8ff");
+  }],
+  counter: [10, (p, o, L, v) => {
+    const w = WOODS[v % 5];
+    p(1, o + 1, 14, 14, w); p(L ? 12 : 1, o + 1, 3, 14, shade(w, -0.15));
+    for (const y of [2, 6, 11]) { p(L ? 0 : 14, o + y, 2, 3, shade(w, 0.12)); p(L ? 0 : 15, o + y + 1, 1, 1, "#a0a8b4"); }
+    p(0, o - 5, 16, 6, "#e8e0d0"); p(0, o - 5, 16, 1, "#fff8ea");
+    p(L ? 8 : 2, o - 4, 6, 3, "#c9a27a"); p(L ? 2 : 9, o - 8, 5, 5, "#d63c3c"); p(L ? 3 : 10, o - 9, 3, 1, "#3a3d48"); p(L ? 1 : 14, o - 6, 1, 1, "#d63c3c");
+  }],
+  dresser: [12, (p, o, L, v) => {
+    const w = WOODS[v % 5];
+    p(2, o - 6, 12, 21, w); p(L ? 11 : 2, o - 6, 3, 21, shade(w, -0.15)); p(1, o - 7, 14, 2, shade(w, 0.2));
+    for (let i = 0; i < 3; i++) { p(L ? 1 : 13, o - 3 + i * 6, 2, 5, shade(w, 0.1)); p(L ? 0 : 15, o - 1 + i * 6, 1, 1, "#f0c544"); }
+    p(L ? 9 : 5, o - 10, 2, 3, "#7ab0ff"); p(L ? 9 : 5, o - 11, 2, 1, "#d63c3c"); p(L ? 4 : 11, o - 11, 1, 4, "#f2ead8"); p(L ? 5 : 10, o - 8, 1, 1, "#3a2416");
+  }],
+  nightstand: [14, (p, o, L, v) => {
+    const w = WOODS[v % 5];
+    p(3, o - 2, 10, 17, w); p(L ? 10 : 3, o - 2, 3, 17, shade(w, -0.15)); p(2, o - 3, 12, 2, shade(w, 0.2));
+    p(L ? 2 : 12, o + 1, 2, 5, shade(w, 0.1)); p(L ? 2 : 12, o + 8, 2, 5, shade(w, 0.1)); p(L ? 1 : 14, o + 3, 1, 1, "#f0c544"); p(L ? 1 : 14, o + 10, 1, 1, "#f0c544");
+    p(7, o - 7, 2, 4, "#3a3d48"); p(5, o - 4, 6, 1, "#3a3d48"); p(4, o - 13, 8, 6, "#f2ead8"); p(5, o - 12, 6, 1, "#ffffff"); p(4, o - 8, 8, 1, "#d8c8a8");
+  }],
+  clock: [18, (p, o, L, v) => {
+    const w = WOODS[v % 5];
+    p(5, o - 17, 6, 32, w); p(L ? 9 : 5, o - 17, 2, 32, shade(w, -0.15)); p(4, o - 18, 8, 3, shade(w, -0.2)); p(6, o - 19, 4, 1, shade(w, -0.2));
+    p(L ? 3 : 11, o - 15, 2, 6, "#f2ead8"); p(L ? 3 : 12, o - 13, 1, 2, "#222");
+    p(L ? 4 : 11, o - 7, 1, 15, "#2a1d1a"); p(L ? 4 : 11, o + 2, 1, 3, "#f0c544");
+    p(4, o + 13, 8, 2, shade(w, -0.2));
+  }],
+  washbasin: [8, (p, o, L, v) => {
+    const ap = APPL[v % 6];
+    p(6, o + 3, 4, 12, ap); p(L ? 6 : 9, o + 3, 1, 12, shade(ap, -0.15)); p(4, o + 14, 8, 1, shade(ap, -0.2));
+    p(3, o - 3, 10, 7, ap); p(3, o - 3, 10, 1, shade(ap, 0.15)); p(4, o - 2, 8, 4, "#bfe3ff"); p(3, o + 4, 10, 1, shade(ap, -0.2));
+    p(L ? 11 : 3, o - 7, 2, 5, "#a0a8b4"); p(L ? 9 : 5, o - 7, 2, 1, "#a0a8b4");
+  }],
+  washer: [6, (p, o, L, v) => {
+    const ap = APPL[v % 6];
+    p(1, o - 4, 14, 19, ap); p(1, o - 4, 14, 4, shade(ap, -0.1)); p(L ? 12 : 1, o, 3, 15, shade(ap, -0.15));
+    p(L ? 10 : 2, o - 3, 4, 1, "#3a3d48"); p(L ? 7 : 7, o - 3, 2, 1, "#7ab0ff");
+    p(L ? 0 : 14, o + 1, 2, 11, "#8a8f99"); p(L ? 0 : 15, o + 3, 1, 7, "#2b3f66"); p(L ? 0 : 15, o + 6, 1, 3, "#7ac8ff");
+  }],
   tv: [24, (p, o, L) => {
     sbox(p, o, 8, "#8a5a3b", "#6e4429"); p(2, o + 26, 12, 1, "#4a2e1e");
     p(5, o + 10, 6, 3, "#3a3d48");
@@ -1146,17 +1241,13 @@ function furnRotSprite(id, v, r) {
   if (r % 2 && SIDE_VIEWS[id]) {
     const L = r === 1;
     const [ex, draw] = SIDE_VIEWS[id];
-    return custom(16, 32, ex, (p, o) => draw(p, o, L, v));
+    return custom(16, f.w === f.h ? 16 : 32, ex, (p, o) => draw(p, o, L, v));
   }
   const base = furnSprite(id, v);
   if (r === 2) {
-    if (SYMMETRIC.has(id) || id === "table") return base;
-    // вигляд ззаду: та сама форма, але без деталей
-    const [c, ctx] = makeCanvas(base.width, base.height);
-    ctx.drawImage(base, 0, 0);
-    ctx.globalCompositeOperation = "source-atop";
-    ctx.fillStyle = "rgba(40,26,18,0.55)"; ctx.fillRect(0, 0, c.width, c.height);
-    return c;
+    if (SYMMETRIC.has(id) || id === "table" || id === "aquarium") return base;
+    // вигляд ззаду: задня стінка без ручок, дверцят і екранів (верх лишається видно)
+    return backView(base, base.height - f.h * 16 + (BACK_KEEP[id] ?? -99));
   }
   if (f.w === f.h) {
     if (r === 1) return base;
