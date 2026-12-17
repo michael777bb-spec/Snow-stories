@@ -290,6 +290,10 @@ export class Game {
       if (has) this.standUp();
       else return;
     }
+    if (p.climb) {
+      this.updateClimb(dt, has);
+      return;
+    }
     if (p.sleep) {
       this.current = null; p.moving = false;
       const { n, total, need } = this.sleepCount();
@@ -378,6 +382,11 @@ export class Game {
     const objs = this.sceneObjects();
     for (const o of objs) {
       const def = OBJ[o.type];
+      if (o.type === "xtree" && this.sceneId === "out") {
+        const d = dist(fx, fy, o.px + 24, o.py + 34);
+        if (d < 30) consider({ kind: "climb", o }, d + 2);
+        continue;
+      }
       if (!def.sit && !def.sleep) continue;
       const cx = o.px + o.fw * 8, cy = o.py + o.fh * 8;
       const d = Math.max(0, Math.abs(fx - cx) - o.fw * 8) + Math.max(0, Math.abs(fy - cy) - o.fh * 8);
@@ -443,6 +452,7 @@ export class Game {
         return pt.at === "shelter" ? `Забрати ${pt.name} з притулку` : `Залишити ${pt.name} у притулку`;
       }
       case "sleep": return "Поспати";
+      case "climb": return "Залізти на ялинку";
       case "train": return `Сісти в потяг до ${this.map.rail.destName} (відправлення через ${Math.max(1, Math.ceil(it.st.left))} с)`;
       case "timetable": return "Розклад потягів";
       case "talk": return it.npc.talk === "conductor" ? "Попросити чаю в провідниці" : "Поговорити з машиністом";
@@ -465,6 +475,7 @@ export class Game {
     if (this.build) return;
     if (this.player.sit) { this.standUp(); return; }
     if (this.player.sleep) { this.wakeUp("Ви прокинулися"); return; }
+    if (this.player.climb) { this.climbDown(); return; }
     if (this.player.mount && !this.rideThrough(this.current)) { this.dismount(true); return; }
     if (this.jobs.fishing) { this.hookFish(); return; }
     const it = this.current;
@@ -489,6 +500,7 @@ export class Game {
       case "post": this.takeParcel(); break;
       case "reindeer": this.feedReindeer(); break;
       case "sit": this.sitOn(it.o); break;
+      case "climb": this.climbUp(it.o); break;
       case "rent": this.startDescent(it.gear); break;
       case "lift": this.startLift(it.dir); break;
       case "ride": this.mountDeer(it.npc); break;
@@ -599,6 +611,65 @@ export class Game {
       p.x = e.x; p.y = e.y; p.dir = 0;
       this.ui.toast(f.dir === "up" ? "Лижна база: беріть лижі чи санки!" : "Ви біля фінішу траси");
     }
+  }
+
+  // ---------- лазити на ялинку й гойдатися ----------
+  treeTop(o) { return { x: o.sx + 37, y: o.sy + 25 }; } // на верхній гілці поруч із зіркою
+  treeBase(o) { return { x: o.px + 24, y: o.py + 34 }; }
+  // наскільки зараз відхилилась верхівка ялинки (якщо на ній хтось сидить)
+  treeSway(o) { return o._occ ? Math.sin(this.time * 2.4 + o.x * 0.7) * 6 : 0; }
+  swayAt(o, y) { return this.treeSway(o) * Math.pow(Math.max(0, 1 - y / 76), 1.4); }
+
+  climbUp(o) {
+    const p = this.player;
+    if (p.climb) return;
+    this.dismount(); p.sit = null; p.held = "";
+    p.climb = { o, phase: "up", t: 0, back: { x: p.x, y: p.y } };
+    sfx("shovel", 0.5);
+    this.ui.toast("Ви лізете на ялинку! E — злізти");
+  }
+
+  climbDown() {
+    const p = this.player;
+    if (!p.climb || p.climb.phase === "down") return;
+    p.climb.phase = "down"; p.climb.t = 0;
+  }
+
+  updateClimb(dt, has) {
+    const p = this.player, c = p.climb;
+    this.current = null; p.moving = false; p.vx = p.vy = 0;
+    const top = this.treeTop(c.o), base = this.treeBase(c.o);
+    c.t += dt;
+    if (c.phase === "up") {
+      const u = Math.min(1, c.t / 1.1);
+      p.x = lerp(base.x, top.x, u); p.y = lerp(base.y, top.y, smooth(u));
+      p.dir = 3; p.frame = Math.floor(c.t * 8) % 4;
+      this.ui.setPrompt("Лізете вгору...");
+      if (u >= 1) { c.phase = "top"; c.t = 0; p.dir = 0; p.frame = 0; sfx("e_star", 0.6); this.ui.toast("Ви на самій верхівці! Ялинка гойдається"); }
+    } else if (c.phase === "top") {
+      p.x = top.x; p.y = top.y; p.dir = 0;
+      this.ui.setPrompt("[E] Злізти з ялинки");
+      if (has) this.climbDown();
+    } else {
+      const u = Math.min(1, c.t / 0.7);
+      p.x = lerp(top.x, base.x, u); p.y = lerp(top.y, base.y, u * u);
+      p.dir = 3; p.frame = Math.floor(c.t * 10) % 4;
+      this.ui.setPrompt("");
+      if (u >= 1) {
+        const b = c.back;
+        p.climb = null; p.x = b.x; p.y = b.y; p.dir = 0;
+        if (this.blocked(p.x, p.y)) p.y += 12;
+      }
+    }
+  }
+
+  // ялинка, на якій сидить гравець (свій чи чужий)
+  treeOf(pl, self) {
+    if (self) return pl.climb?.o || null;
+    if (pl.a !== "climb") return null;
+    if (pl._tree && dist(pl.x, pl.y, this.treeTop(pl._tree).x, this.treeTop(pl._tree).y) < 90) return pl._tree;
+    pl._tree = this.visibleObjects(60).find((o) => o.type === "xtree" && Math.abs(pl.x - (o.px + 24)) < 40 && pl.y > o.sy - 10 && pl.y < o.py + 48) || null;
+    return pl._tree;
   }
 
   // ---------- потяг ----------
@@ -1949,7 +2020,7 @@ export class Game {
     if (!this.net?.online) return;
     const p = this.player;
     const sc = this.cutscene?.type === "ride" ? "ride" : this.sceneId;
-    const st = { x: Math.round(p.x), y: Math.round(p.y), d: p.dir, m: p.moving ? 1 : 0, sc, a: p.sleep ? "sleep" : p.lift ? "lift" : p.ride ? p.ride.gear : p.mount ? "deer" : p.sit ? (p.sit.face === "up" ? "situp" : "sit") : this.jobs.fishing ? "fish" : "", h: p.held || "", r: this.roleId() };
+    const st = { x: Math.round(p.x), y: Math.round(p.y), d: p.dir, m: p.moving ? 1 : 0, sc, a: p.climb ? "climb" : p.sleep ? "sleep" : p.lift ? "lift" : p.ride ? p.ride.gear : p.mount ? "deer" : p.sit ? (p.sit.face === "up" ? "situp" : "sit") : this.jobs.fishing ? "fish" : "", h: p.held || "", r: this.roleId() };
     if (this.petSitting()) st.ps = [Math.round(this.pet.x), Math.round(this.pet.y)];
     const key = JSON.stringify(st);
     const now = this.time;
@@ -2125,7 +2196,10 @@ export class Game {
     for (const o of this.visibleObjects(8)) if (!OBJ[o.type].flat) draw.push({ y: o.sortY, o });
     const fishing = this.jobs.fishing;
     // хто спить — малюємо одразу після свого ліжка (голова на подушці)
-    const sortY = (pl, self) => { const bed = (self ? pl.sleep : pl.a === "sleep") && this.bedOf(pl, self); return bed ? bed.sortY + 0.1 : null; };
+    // хто на ялинці — малюємо поверх неї, і ялинка гойдається
+    for (const o of this.visibleObjects(60)) if (o.type === "xtree") o._occ = false;
+    const treeY = (pl, self) => { const tr = this.treeOf(pl, self); if (!tr) return null; tr._occ = true; return tr.sortY + 0.2; };
+    const sortY = (pl, self) => { const ty = treeY(pl, self); if (ty != null) return ty; const bed = (self ? pl.sleep : pl.a === "sleep") && this.bedOf(pl, self); return bed ? bed.sortY + 0.1 : null; };
     if (!(this.cutscene && this.cutscene.type === "ride") && !p.lift) draw.push({ y: sortY(p, true) ?? p.y + (p.sit ? 8 : 0), pl: p, self: true });
     for (const r of this.remotes.values()) if (r.sc === this.sceneId && r.a !== "lift") draw.push({ y: sortY(r, false) ?? r.y + (r.a === "sit" || r.a === "situp" ? 8 : 0), pl: r });
     for (const n of this.npcs.get(this.sceneId) || []) if (!n.hidden) draw.push({ y: n.y + (n.sit ? 8 : 0), npc: n });
@@ -2228,6 +2302,17 @@ export class Game {
 
   drawObject(v, o, X, Y, night, t) {
     const sx = X(o.sx), sy = Y(o.sy);
+    if (o.type === "xtree" && o._occ) {
+      // гойдання: що вище, то сильніше відхиляється (стовбур стоїть)
+      const spr = o.sprite;
+      for (let y = 0; y < spr.height; y += 2) v.drawImage(spr, 0, y, spr.width, 2, sx + Math.round(this.swayAt(o, y)), sy + y, spr.width, 2);
+      for (const l of o.lights) {
+        const on = (Math.floor(t * 2 + l.blink * 0.7) % 3) !== 0;
+        v.fillStyle = on ? `rgb(${l.c})` : "rgba(60,60,60,0.6)";
+        v.fillRect(X(l.x) + Math.round(this.swayAt(o, l.y - o.sy)), Y(l.y), 2, 2);
+      }
+      return;
+    }
     v.drawImage(o.sprite, sx, sy);
     if (o.type === "building" && night > 0.05 && o._windows) {
       v.fillStyle = `rgba(255,205,110,${Math.min(0.92, night * 1.1)})`;
@@ -2266,9 +2351,10 @@ export class Game {
   }
 
   drawPerson(v, pl, X, Y, self) {
-    const act = self ? (pl.sleep ? "sleep" : pl.lift ? "lift" : pl.ride ? pl.ride.gear : pl.mount ? "deer" : "") : pl.a;
+    const act = self ? (pl.climb ? "climb" : pl.sleep ? "sleep" : pl.lift ? "lift" : pl.ride ? pl.ride.gear : pl.mount ? "deer" : "") : pl.a;
     if (act === "deer") return this.drawRider(v, pl, X, Y, self);
     if (act === "sleep") return this.drawSleeper(v, pl, X, Y, self);
+    if (act === "climb") return this.drawClimber(v, pl, X, Y, self);
     const sit = self ? !!pl.sit : pl.a === "sit" || pl.a === "situp" || pl.a === "sled";
     const moving = self ? pl.moving : pl.m;
     let dir = self ? pl.dir : pl.d | 0;
@@ -2324,6 +2410,21 @@ export class Game {
       const hy = sy + 18 + (sit ? 3 : 0) + Math.round(ageDrop(pl.look || this.profile.look, sit) * 0.6);
       if (dir !== 3 || held === "balloon") drawHeld(v, held, hx, hy, this.time);
     }
+  }
+
+  // на ялинці: лізе (спиною до нас) або сидить на верхівці й гойдається разом з нею
+  drawClimber(v, pl, X, Y, self) {
+    const tr = this.treeOf(pl, self);
+    const look = pl.look || this.profile.look;
+    const climbing = self ? pl.climb.phase !== "top" : tr && Math.abs(pl.y - this.treeTop(tr).y) > 4;
+    const spr = climbing ? getCharSprite(look, 3, self ? pl.frame : Math.floor(this.time * 8) % 4, false, false) : getCharSprite(look, 0, 0, true, false);
+    const ox = tr ? this.swayAt(tr, pl.y - tr.sy) : 0;
+    const ang = tr && !climbing ? this.treeSway(tr) * 0.022 : 0;
+    v.save();
+    v.translate(X(pl.x) + Math.round(ox), Y(pl.y));
+    if (ang) v.rotate(ang);
+    v.drawImage(spr, -CAX, -CAY);
+    v.restore();
   }
 
   // сплячий: голова на подушці, решта під ковдрою
