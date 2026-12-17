@@ -335,6 +335,9 @@ export function drawPaperMap(map, s = 4) {
       if (hh(x, y) % 9 === 0) { P(X + 1, Y + 1, 1, 1, PAPER.ink); P(X + 2, Y, 1, 1, PAPER.ink); P(X + 3, Y + 1, 1, 1, PAPER.ink); }
     } else if (t === T.WOOD) {
       P(X, Y, s, s, "#c49a64"); P(X, Y + s - 1, s, 1, "#9a7040");
+    } else if (t === T.PISTE) {
+      P(X, Y, s, s, "#fbfdff");
+      if (y % 2 === 0) P(X + 1, Y + 1, 1, 1, "#9fc3ef");
     } else if (t === T.SKY) {
       P(X, Y, s, s, "#d9e2e8");
     }
@@ -384,6 +387,11 @@ export function drawPaperMap(map, s = 4) {
       P(X + 1, Y + 1, 2, 2, "#e0793a"); P(X + 1, Y, 1, 1, "#f0c544");
     } else if (o.type === "icehole") {
       P(X + 1, Y + 1, 2, 2, "#2c5a7a");
+    } else if (o.type === "liftstation" || o.type === "gazebo" || o.type === "igloo") {
+      const w = o.fw * s, h = o.fh * s;
+      P(X, Y, w, h, PAPER.ink); P(X + 1, Y + 1, w - 2, h - 2, o.type === "liftstation" ? "#e0793a" : o.type === "gazebo" ? "#3f8a4a" : "#ffffff");
+    } else if (o.type === "pole") {
+      P(X + s / 2, Y, 1, s, o.v ? "#3d7fd9" : "#e0793a");
     } else if (o.type === "fence") {
       P(X, Y + s / 2, s, 1, "#8a5530");
     }
@@ -395,6 +403,11 @@ export function drawPaperMap(map, s = 4) {
       P(x - 1, y, 3, 1, "#7a8494");
       if (y % 4 === 0) P(x - 2, y, 5, 1, PAPER.ink);
     }
+  }
+  // крісельний підйомник
+  if (map.lift) {
+    const x = Math.round(map.lift.x / TILE * s);
+    for (let y = Math.round(map.lift.y0 / TILE * s); y < map.lift.y1 / TILE * s; y += 3) P(x - 1, y, 3, 2, PAPER.ink);
   }
   // лёгкие пятна времени
   for (let i = 0; i < 6; i++) {

@@ -51,14 +51,14 @@ function house(b, x, y, n, style = "plank", wall) {
 
 function shopBuilding(b, kind, x, y, name, props = {}) {
   const sign = kind === "cafe" ? "cafe" : kind === "post" ? "post" : kind === "furn" ? "furn" : "shop";
-  const o = b.building(kind, x, y, 7, {
+  const o = b.building(kind, x, y, props.w || 7, {
     sign, doorW: 20, awning: kind === "cafe" ? "#d63c3c" : kind === "post" ? "#3d7fd9" : kind === "furn" ? "#a8642a" : "#4caf6a",
     wall: kind === "cafe" ? "cream" : kind === "post" ? "blue" : kind === "furn" ? "teal" : "white", seed: x * 3 + y, ...props,
   });
   const scene = `${kind}:${x}_${y}`;
   b.interact(o.door.tx, o.door.ty, "door", name, { to: scene, place: kind, name });
   b.label(o.door.tx, y - 1, name);
-  b.places.push({ scene, kind, name, door: o.door });
+  b.places.push({ scene, kind, name, door: o.door, souv: props.souv || null });
   return o;
 }
 
@@ -120,9 +120,7 @@ function buildAmela() {
   }
   // кафе и лавка на площади
   shopBuilding(b, "cafe", 27, 16, "Кафе «Кориця»");
-  shopBuilding(b, "shop", 38, 16, "Крамниця «Сніжинка»");
-  shopBuilding(b, "furn", 27, 7, "Меблі «Затишок»");
-  b.rect(30, 10, 1, 2, T.PATH);
+  shopBuilding(b, "shop", 38, 16, "Крамниця «Сніжинка»", { souv: "amela" });
   b.add("xtree", 34, 24);
   b.add("stall", 27, 27, {});
   b.add("stall", 42, 27, {});
@@ -158,88 +156,138 @@ function buildAmela() {
 
 // ======================= AURORA =======================
 function buildAurora() {
-  const b = newBuilder("aurora", 72, 100);
+  const D = 14; // на стільки рядів опущено нижнє селище (місце для парку й фінішу траси)
+  const b = newBuilder("aurora", 72, 100 + D);
   b.rect(0, 0, 72, 10, T.SKY);
-  // ограждение смотровой
   for (let x = 0; x < 72; x++) b.add("fence", x, 10);
-  // смотровая площадка
+  // оглядовий майданчик: лавки дивляться на гори
   b.rect(24, 11, 22, 4, T.WOOD);
   b.add("telescope", 27, 11); b.add("telescope", 35, 11); b.add("telescope", 43, 11);
-  b.add("bench", 30, 11); b.add("bench", 38, 11);
+  b.add("bench", 30, 11, { face: "up" }); b.add("bench", 38, 11, { face: "up" });
   b.interact(27, 12, "telescope", "Дивитися на гори"); b.interact(35, 12, "telescope", "Дивитися на гори"); b.interact(43, 12, "telescope", "Дивитися на гори");
   b.label(35, 10, "Оглядовий майданчик");
-  // верхняя станция монорельса
+  // фотозона та іглу
+  b.add("igloo", 4, 12); b.add("snowman", 9, 12); b.add("photoframe", 13, 12); b.add("bench", 17, 13, { face: "up" });
+  b.label(14, 11, "Фотозона");
+  // вогнище
+  b.add("campfire", 51, 12); b.add("bench", 50, 13, { face: "up" }); b.add("woodpile", 54, 12); b.add("sleigh", 47, 12);
+  // верхня станція монорейки
   b.add("station", 58, 11);
   b.interact(61, 14, "station", "Монорейка: вниз", { dir: "down" }, 18);
   b.label(61, 8.6, "Станція «Вершина»");
-  // променад
   b.rect(3, 15, 66, 2, T.PATH);
-  // ряд зданий (тот же уровень, что и каток)
-  shopBuilding(b, "cafe", 4, 18, "Кафе «Сяйво»");
-  shopBuilding(b, "furn", 25, 18, "Меблі «Вершина»");
-  b.rect(28, 21, 1, 2, T.PATH);
+  // ряд будівель: велике кафе з терасою, будинки, крамниця
+  shopBuilding(b, "cafe", 3, 18, "Кафе «Сяйво»", { w: 9 });
   b.rect(7, 21, 1, 2, T.PATH);
+  b.rect(12, 18, 5, 5, T.WOOD);
+  b.add("f_table", 13, 19, { v: 1 }); b.add("f_chair", 12, 19, { v: 4 }); b.add("f_chair", 15, 19, { v: 2 });
+  b.add("f_table", 13, 21, { v: 0 }); b.add("f_chair", 12, 21, { v: 4 }); b.add("f_chair", 15, 21, { v: 2 });
+  b.add("heater", 16, 18); b.add("heater", 16, 22);
+  b.label(14, 17.4, "Тераса");
   let n = 1;
-  for (const x of [12, 18]) { house(b, x, 18, n++); b.rect(x + 2, 21, 1, 2, T.PATH); }
+  for (const x of [18, 38]) { house(b, x, 18, n++); b.rect(x + 2, 21, 1, 2, T.PATH); }
+  shopBuilding(b, "shop", 25, 18, "Крамниця «Вершина»", { souv: "aurora" });
+  b.rect(28, 21, 1, 2, T.PATH);
   for (const x of [50, 56, 62]) { house(b, x, 18, n++); b.rect(x + 2, 21, 1, 2, T.PATH); }
   b.rect(3, 23, 66, 2, T.PATH);
   b.rect(24, 15, 22, 2, T.WOOD);
   b.rect(34, 17, 3, 6, T.STAIRS);
-  // каток (чуть ниже)
+  // ковзанка
   b.rect(24, 27, 24, 11, T.ICE);
   rinkBoards(b, 23, 26, 48, 38, [[35, 26], [36, 26], [35, 38], [36, 38]]);
   b.rect(35, 25, 2, 1, T.PATH);
   for (const [x, y] of [[22, 25], [49, 25], [22, 39], [49, 39], [22, 31], [49, 31]]) b.add("lamp", x, y);
   b.label(35.5, 25.5, "Ковзанка");
-  b.add("bench", 18, 28); b.add("bench", 18, 33); b.add("bench", 52, 28); b.add("bench", 52, 33);
-  b.add("snowman", 14, 30); b.add("xtree", 58, 30);
+  b.add("bench", 52, 28); b.add("bench", 52, 33);
+  b.add("xtree", 58, 30);
   lampsAlong(b, [3, 10, 17, 24, 47, 54, 61, 68], 25);
-  lampsAlong(b, [9, 16, 24, 47, 55, 68], 17);
-  // скалы и склон
+  lampsAlong(b, [9, 24, 47, 55, 68], 17);
+  // лижна база: прокат лиж і санок, верхня станція підйомника
+  b.rect(3, 26, 15, 11, T.PLAZA);
+  b.add("skirack", 4, 28); b.add("sledrack", 8, 28); b.add("stall", 11, 27);
+  b.interact(5, 29, "rent", "Взяти лижі й з'їхати", { gear: "ski" }, 12);
+  b.interact(9, 29, "rent", "Взяти санки й з'їхати", { gear: "sled" }, 12);
+  b.label(9, 26, "Лижна база");
+  b.add("liftstation", 16, 33);
+  b.interact(17, 35, "lift", "Підйомник: вниз", { dir: "down" }, 14);
+  b.label(17.5, 31.6, "Підйомник");
+  b.add("snowman", 3, 34);
+
+  // скелі та схил
   b.rect(0, 43, 72, 6, T.ROCK);
   for (let x = 0; x < 72; x++) { const d = Math.round(Math.sin(x * 0.4) * 1.5 + Math.sin(x * 0.13) * 1.2); b.rect(x, 42 + d, 1, 2, T.ROCK); b.rect(x, 48, 1, 2 + Math.max(0, d), T.ROCK); }
   b.rect(0, 55, 72, 3, T.ROCK);
-  b.scatter("pine", 260, 0, 40, 72, 63, (t) => t === T.SNOW, (r) => ({ v: Math.floor(r() * 3) }));
-  b.scatter("boulder", 20, 0, 40, 72, 63, (t) => t === T.SNOW);
-  // заполнить пустоты склона, чтобы туда не пройти
-  for (let y = 40; y < 63; y++) for (let x = 0; x < 72; x++) if (b.get(x, y) === T.SNOW && b.isFree(x, y, 1, 1)) b.add(b.rand() < 0.75 ? "pine" : "bush", x, y, { v: Math.floor(b.rand() * 3) });
+  // лижна траса через ліс
+  const trail = (y) => 9 + Math.round(Math.sin(y * 0.22) * 1.6);
+  for (let y = 37; y <= 62; y++) b.rect(trail(y) - 4, y, 9, 1, T.PISTE);
+  for (let y = 39; y <= 60; y += 3) { b.add("pole", trail(y) - 5, y, { v: 0 }); b.add("pole", trail(y) + 5, y, { v: 1 }); }
+  // опори підйомника
+  for (let y = 37; y <= 59; y += 5) b.add("liftpost", 17, y);
+  b.reserve(16, 36, 3, 25);
+  b.scatter("pine", 260, 0, 40, 72, 59, (t, x) => t === T.SNOW && (x < 16 || x > 19), (r) => ({ v: Math.floor(r() * 3) }));
+  b.scatter("boulder", 20, 19, 40, 72, 59, (t) => t === T.SNOW);
+  for (let y = 40; y < 59; y++) for (let x = 0; x < 72; x++) if (b.get(x, y) === T.SNOW && b.isFree(x, y, 1, 1) && (x < 16 || x > 19)) b.add(b.rand() < 0.75 ? "pine" : "bush", x, y, { v: Math.floor(b.rand() * 3) });
 
-  // нижняя станция
-  b.add("station", 58, 66);
-  b.interact(61, 69, "station", "Монорейка: нагору", { dir: "up" }, 18);
-  b.label(61, 63.5, "Станція «Підніжжя»");
-  b.rect(3, 70, 66, 2, T.PATH);
-  shopBuilding(b, "cafe", 29, 73, "Кафе «Підніжжя»");
-  shopBuilding(b, "furn", 58, 73, "Меблі «Затишок»");
-  b.rect(61, 76, 1, 2, T.PATH);
-  b.rect(32, 76, 1, 2, T.PATH);
-  for (const x of [5, 11, 17, 39, 45, 51]) { house(b, x, 73, n++); b.rect(x + 2, 76, 1, 2, T.PATH); }
-  b.rect(3, 78, 66, 2, T.PATH);
-  b.rect(26, 80, 14, 9, T.PLAZA);
-  b.add("xtree", 32, 82);
-  b.add("bench", 27, 86); b.add("bench", 37, 86);
-  b.add("stall", 27, 81); b.add("stall", 37, 81);
-  b.ellipse(14, 88, 9, 5.5, T.ICE);
-  b.add("bench", 6, 82); b.add("snowman", 20, 82); b.label(14, 82, "Озеро");
-  for (const x of [44, 50, 56]) { house(b, x, 82, n++); b.rect(x + 2, 85, 1, 2, T.PATH); }
-  b.rect(40, 87, 29, 2, T.PATH);
-  b.path([[39, 84], [41, 87]], 2, T.PATH);
-  lampsAlong(b, [3, 9, 15, 21, 27, 37, 43, 49, 55, 65], 72);
-  lampsAlong(b, [3, 10, 25, 41, 48, 55, 62, 68], 80);
-  lampsAlong(b, [26, 39], 89);
+  // фініш траси, нижня станція підйомника, сувенірна крамниця
+  b.rect(3, 63, 14, 3, T.PLAZA);
+  b.label(9, 62.6, "Фініш");
+  b.add("liftstation", 16, 61);
+  b.interact(17, 63, "lift", "Підйомник: нагору", { dir: "up" }, 14);
+  shopBuilding(b, "shop", 3, 67, "Сувеніри «Лижна траса»", { souv: "ski", wall: "navy", awning: "#3d7fd9" });
+  b.rect(6, 70, 1, 2, T.PATH);
+  b.rect(3, 72, 18, 2, T.PATH);
+  b.rect(19, 64, 2, 10, T.PATH);
+
+  // парк «Зоряний»
+  b.path([[20, 66], [28, 64], [37, 66], [46, 64], [55, 66]], 2, T.PATH);
+  b.path([[37, 66], [37, 83]], 2, T.PATH);
+  b.path([[20, 73], [30, 76], [37, 76], [46, 78], [55, 76]], 2, T.PATH);
+  b.ellipse(28, 70, 4.5, 2.6, T.ICE);
+  b.add("gazebo", 44, 70);
+  b.add("bench", 24, 66); b.add("bench", 31, 73); b.add("bench", 41, 66); b.add("bench", 48, 75);
+  b.add("snowman", 33, 70); b.add("snowman", 52, 69);
+  b.add("stall", 49, 61);
+  b.add("xtree", 39, 71);
+  for (const [x, y] of [[22, 64], [30, 63], [36, 63], [44, 63], [53, 64], [26, 74], [35, 78], [42, 76], [52, 78], [39, 69]]) if (b.isFree(x, y, 1, 1)) b.add("lamp", x, y);
+  b.label(37, 61.4, "Парк «Зоряний»");
+  b.scatter("pine", 28, 21, 60, 56, 82, (t) => t === T.SNOW, (r) => ({ v: Math.floor(r() * 3) }));
+  b.scatter("bush", 14, 21, 60, 56, 82, (t) => t === T.SNOW);
+
+  // нижнє селище (опущене на D рядів)
+  b.add("station", 58, 66 + D);
+  b.interact(61, 69 + D, "station", "Монорейка: нагору", { dir: "up" }, 18);
+  b.label(61, 63.5 + D, "Станція «Підніжжя»");
+  b.rect(3, 70 + D, 66, 2, T.PATH);
+  shopBuilding(b, "cafe", 29, 73 + D, "Кафе «Підніжжя»");
+  b.rect(32, 76 + D, 1, 2, T.PATH);
+  for (const x of [5, 11, 17, 39, 45, 51]) { house(b, x, 73 + D, n++); b.rect(x + 2, 76 + D, 1, 2, T.PATH); }
+  b.rect(3, 78 + D, 66, 2, T.PATH);
+  b.rect(26, 80 + D, 14, 9, T.PLAZA);
+  b.add("xtree", 32, 82 + D);
+  b.add("bench", 27, 86 + D); b.add("bench", 37, 86 + D);
+  b.add("stall", 27, 81 + D); b.add("stall", 37, 81 + D);
+  b.ellipse(14, 88 + D, 9, 5.5, T.ICE);
+  b.add("bench", 6, 82 + D); b.add("snowman", 20, 82 + D); b.label(14, 82 + D, "Озеро");
+  for (const x of [44, 50, 56]) { house(b, x, 82 + D, n++); b.rect(x + 2, 85 + D, 1, 2, T.PATH); }
+  b.rect(40, 87 + D, 29, 2, T.PATH);
+  b.path([[39, 84 + D], [41, 87 + D]], 2, T.PATH);
+  lampsAlong(b, [3, 9, 15, 21, 27, 37, 43, 49, 55, 65], 72 + D);
+  lampsAlong(b, [3, 10, 25, 41, 48, 55, 62, 68], 80 + D);
+  lampsAlong(b, [26, 39], 89 + D);
   forestBorder(b, 2);
-  b.scatter("pine", 25, 2, 89, 70, 98, (t) => t === T.SNOW, (r) => ({ v: Math.floor(r() * 3) }));
-  b.scatter("pine", 18, 2, 26, 21, 41, (t) => t === T.SNOW, (r) => ({ v: Math.floor(r() * 3) }));
+  b.scatter("pine", 25, 2, 89 + D, 70, 98 + D, (t) => t === T.SNOW, (r) => ({ v: Math.floor(r() * 3) }));
   b.scatter("pine", 12, 50, 26, 70, 41, (t) => t === T.SNOW, (r) => ({ v: Math.floor(r() * 3) }));
 
   const trackX = 58 * TILE + 52;
   return b.build({
     name: "Aurora",
-    spawn: { x: 61 * TILE + 8, y: 71 * TILE },
+    spawn: { x: 61 * TILE + 8, y: (71 + D) * TILE },
     houses: b.houses, places: b.places,
     backdrop: { rows: 10 },
-    track: { x: trackX, y0: 13 * TILE, y1: 68 * TILE },
-    stations: { top: { x: 61 * TILE + 8, y: 15 * TILE + 4 }, bottom: { x: 61 * TILE + 8, y: 70 * TILE + 4 } },
+    track: { x: trackX, y0: 13 * TILE, y1: (68 + D) * TILE },
+    stations: { top: { x: 61 * TILE + 8, y: 15 * TILE + 4 }, bottom: { x: 61 * TILE + 8, y: (70 + D) * TILE + 4 } },
+    lift: { x: 17 * TILE + 8, y0: 34 * TILE + 4, y1: 62 * TILE + 4, top: { x: 17 * TILE + 8, y: 36 * TILE + 2 }, bottom: { x: 17 * TILE + 8, y: 64 * TILE + 2 } },
+    ski: { start: { x: trail(38) * TILE + 8, y: 38 * TILE + 8 }, endY: 62 * TILE + 8, trail, finish: { x: 9 * TILE + 8, y: 64 * TILE + 4 } },
     jobs: {
       rink: {
         cps: [[27, 29], [44, 29], [44, 36], [27, 36]].map(([x, y]) => ({ x: x * TILE + 8, y: y * TILE + 8 })),
@@ -272,11 +320,9 @@ function buildWinterfell() {
   // почта, сувенирная лавка, кафе
   shopBuilding(b, "post", 26, 9, "Пошта «Полярна»", { style: "log", wall: "wood", roof: "#a33a2f" });
   b.rect(29, 12, 1, 2, T.PATH);
-  shopBuilding(b, "shop", 44, 9, "Сувеніри «Північний олень»", { style: "log", wall: "wood", roof: "#2c4a9a" });
+  shopBuilding(b, "shop", 44, 9, "Сувеніри «Північний олень»", { style: "log", wall: "wood", roof: "#2c4a9a", souv: "winterfell" });
   b.rect(47, 12, 1, 2, T.PATH);
   shopBuilding(b, "cafe", 31, 19, "Кафе «Оленячий ріг»", { style: "log", wall: "wood", roof: "#3a5a3a" });
-  shopBuilding(b, "furn", 34, 9, "Меблі «Лісова хата»", { style: "log", wall: "wood", roof: "#6a3a2a" });
-  b.rect(37, 12, 1, 2, T.PATH);
   b.add("xtree", 44, 25);
   b.add("bench", 33, 26); b.add("bench", 46, 30);
   b.add("campfire", 38, 29); b.add("bench", 37, 31);
@@ -299,7 +345,8 @@ function buildWinterfell() {
   b.label(14, 40, "Оленяча ферма");
   // хаски
   b.add("kennel", 29, 49); b.add("kennel", 33, 49); b.add("sleigh", 30, 53);
-  b.label(32, 47.5, "Розплідник хаскі");
+  b.label(32, 47.5, "Розплідник і притулок хаскі");
+  b.interact(31, 51, "shelter", "Притулок для хаскі", {}, 18);
   // озеро
   b.ellipse(62, 51, 14, 8.5, T.ICE);
   const holes = [[55, 48], [60, 46], [66, 48], [57, 53], [63, 54], [69, 52]];
@@ -319,6 +366,7 @@ function buildWinterfell() {
   b.scatter("pine", 12, 3, 3, 77, 8, (t) => t === T.SNOW, (r) => ({ v: 2 }));
 
   return b.build({
+    shelter: { x: 31 * TILE + 8, y: 52 * TILE + 8 },
     name: "Winterfell",
     spawn: { x: 40 * TILE + 8, y: 58 * TILE },
     houses: b.houses, places: b.places,
@@ -337,7 +385,6 @@ const NPC_LOOKS = {
   baristaB: { skin: 3, hair: 0, hairColor: 0, hat: "beanie", hatColor: 14, coat: "sweater", coatColor: 4, scarf: -1, pants: 11, boots: 12, glasses: "round" },
   seller: { skin: 2, hair: 5, hairColor: 6, hat: "none", hatColor: 0, coat: "coat", coatColor: 3, scarf: 1, pants: 6, boots: 12, glasses: "none" },
   post: { skin: 1, hair: 0, hairColor: 5, hat: "ushanka", hatColor: 6, coat: "parka", coatColor: 6, scarf: 0, pants: 11, boots: 12, glasses: "round" },
-  carpenter: { skin: 2, hair: 3, hairColor: 1, hat: "beanie", hatColor: 12, coat: "sweater", coatColor: 13, scarf: -1, pants: 6, boots: 12, glasses: "none", g: "m" },
 };
 
 function interiorShell(id, W, H, opts) {
@@ -375,8 +422,8 @@ export function buildInterior(scene, houseInfo) {
     b.add("menuboard", 4, 1);
     b.add("f_fireplace", 13, 3);
     b.add("f_xtree", 1, 3);
-    b.add("f_table", 3, 7, { v: 1 }); b.add("f_chair", 2, 7); b.add("f_chair", 5, 7);
-    b.add("f_table", 9, 7, { v: 1 }); b.add("f_chair", 8, 7); b.add("f_chair", 11, 7);
+    b.add("f_table", 3, 7, { v: 1 }); b.add("f_chair", 2, 7, { v: 4 }); b.add("f_chair", 5, 7, { v: 2 });
+    b.add("f_table", 9, 7, { v: 1 }); b.add("f_chair", 8, 7, { v: 5 }); b.add("f_chair", 11, 7, { v: 3 });
     b.add("f_sofa", 12, 5, { v: 0 }); b.add("f_rug", 12, 6, { v: 3 });
     b.add("f_plant", 14, 8); b.add("f_plant", 1, 9 - 1);
     b.interact(5, 5, "shop", "Меню кафе", { shop: "cafe" });
@@ -399,19 +446,6 @@ export function buildInterior(scene, houseInfo) {
       name: "Крамниця", interior: "shop", wallColor: "#c6dcc0",
       spawn: { x: dx * TILE + 8, y: 7 * TILE + 8 },
       npcSpawns: [{ kind: "person", x: 5 * TILE + 8, y: 3 * TILE + 12, look: NPC_LOOKS.seller, name: "Продавчиня Айно", static: true }],
-    });
-  }
-  if (kind === "furn") {
-    const { b, dx, wins } = interiorShell(scene, 14, 10, { windows: [3, 10], floor: T.WOOD });
-    b.add("counter", 5, 4, { w: 4, v: 2 });
-    b.add("f_sofa", 1, 3, { v: 2 }); b.add("f_armchair", 11, 3, { v: 1 }); b.add("f_lamp", 12, 3, { v: 1 });
-    b.add("f_bed", 1, 6, { v: 3 }); b.add("f_table", 10, 6, { v: 1 }); b.add("f_chair", 12, 6, { v: 1 });
-    b.add("f_rug", 5, 6, { v: 2 }); b.add("f_shelf", 10, 8 - 0, { v: 0 }); b.add("f_plant", 3, 8);
-    b.interact(6, 5, "shop", "Купити меблі", { shop: "furniture" });
-    return b.build({
-      name: "Меблі", interior: "shop", wallColor: "#e8d2b0", wallWindows: wins, wallPattern: 1,
-      spawn: { x: dx * TILE + 8, y: 8 * TILE + 8 },
-      npcSpawns: [{ kind: "person", x: 6 * TILE + 8, y: 3 * TILE + 12, look: NPC_LOOKS.carpenter, name: "Столяр Матті", static: true }],
     });
   }
   if (kind === "post") {

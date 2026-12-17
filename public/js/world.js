@@ -3,7 +3,7 @@ import { TILE, hash2, rng, shade, mix, makeCanvas } from "./util.js";
 
 export const T = {
   SNOW: 0, PATH: 1, ICE: 2, ROCK: 3, WOOD: 4, PLAZA: 5, SKY: 6, WALL: 7, STAIRS: 8,
-  HIDE: 9, CHECKER: 10, DOOR: 11, BORDER: 12, DEEP: 13,
+  HIDE: 9, CHECKER: 10, DOOR: 11, BORDER: 12, DEEP: 13, PISTE: 14,
 };
 const SOLID_TILES = new Set([T.ROCK, T.SKY, T.WALL, T.BORDER, T.DEEP]);
 
@@ -127,7 +127,8 @@ export const HOUSE_INNER = ["#d8c49a", "#f0e0b0", "#f2ece0", "#e0b8b8", "#f0c8d8
 function buildingSprite(o) {
   const wt = o.w;
   const BW = wt * 16;
-  const W = BW + 8, H = 96 + (o.tall ? 8 : 0);
+  const pub = o.kind !== "house" && o.kind !== "cabin";
+  const W = BW + 8, H = 96 + (o.tall ? 8 : 0) + (pub ? 14 : 0);
   const [c, ctx] = makeCanvas(W, H);
   const p = P(ctx);
   const r = rng(o.seed || 1);
@@ -245,10 +246,27 @@ function buildingSprite(o) {
 
   // вывеска
   if (o.sign) {
-    const sw = 36, sx = Math.round(cx - sw / 2), sy = wallTop - 2;
-    p(sx, sy, sw, 12, "#3a2a22"); p(sx + 1, sy + 1, sw - 2, 10, "#5a3a24");
+    const sw = 50, sx = Math.round(cx - sw / 2), sy = wallTop - 4;
+    p(sx - 1, sy - 1, sw + 2, 16, "#f0c544"); p(sx, sy, sw, 14, "#3a2a22"); p(sx + 1, sy + 1, sw - 2, 12, "#5a3a24");
     p(sx + 2, sy + 2, sw - 4, 1, "#7a5234");
-    drawSignIcon(p, o.sign, Math.round(cx) - 4, sy + 2);
+    drawSignIcon(p, o.sign, Math.round(cx) - 4, sy + 3);
+    p(sx + 3, sy + 3, 1, 1, "#f0c544"); p(sx + sw - 4, sy + 3, 1, 1, "#f0c544"); p(sx + 3, sy + 10, 1, 1, "#f0c544"); p(sx + sw - 4, sy + 10, 1, 1, "#f0c544");
+  }
+  // громадські будівлі помітніші: прапорець, гірлянда, ліхтарі біля дверей
+  if (pub) {
+    const fx = Math.round(cx) - 1, ft = roofTop(cx);
+    p(fx, ft - 16, 2, 17, "#5a5f6a"); p(fx - 1, ft - 18, 4, 2, "#f0c544");
+    const fc = o.awning || "#d63c3c";
+    for (let i = 0; i < 10; i++) p(fx + 2, ft - 15 + Math.floor(i / 3), 10 - i, 1, i % 3 === 0 ? shade(fc, 0.2) : fc);
+    for (let x = 3; x < W - 3; x += 5) {
+      const y = roofBot + 2 + Math.round(Math.sin(x * 0.4) * 1.2);
+      p(x, y, 2, 2, ["#ffd25a", "#ff7a6a", "#7ad0ff", "#9dffc8", "#ff8ab8"][Math.floor(x / 5) % 5]);
+    }
+    const lan = [[doorX - 9, doorY + 4], [doorX + doorW + 4, doorY + 4]];
+    for (const [lx, ly] of lan) {
+      p(lx + 2, ly - 3, 1, 3, "#3a3d48"); p(lx, ly, 5, 7, "#3a3d48"); p(lx + 1, ly + 1, 3, 5, "#ffd86a"); p(lx, ly - 1, 5, 1, "#5a5f6a");
+    }
+    o._lanterns = lan.map(([lx, ly]) => [lx + 2, ly + 3]);
   }
 
   // сугробы у стен
@@ -599,7 +617,7 @@ export const FURN = {
   sofa: { name: "Диван", price: 50, w: 2, h: 1, v: 4 },
   armchair: { name: "Крісло", price: 30, w: 1, h: 1, v: 4 },
   table: { name: "Стіл", price: 25, w: 2, h: 1, v: 2 },
-  chair: { name: "Стілець", price: 10, w: 1, h: 1, v: 2 },
+  chair: { name: "Стілець", price: 10, w: 1, h: 1, v: 8 },
   rug: { name: "Килим", price: 20, w: 2, h: 2, flat: true, v: 4 },
   fireplace: { name: "Камін", price: 80, w: 2, h: 1, light: true, v: 1 },
   xtree: { name: "Ялинка", price: 60, w: 1, h: 1, light: true, v: 1 },
@@ -613,13 +631,34 @@ export const FURN = {
   globe: { name: "Сніжна куля", price: 15, w: 1, h: 1, v: 1 },
   bear: { name: "Плюшевий ведмедик", price: 20, w: 1, h: 1, v: 2 },
   window: { name: "Вікно з гірляндою", price: 25, w: 2, h: 1, flat: true, wall: true, v: 1, light: true },
+  // сувеніри — у кожній крамниці свої
+  gingerhouse: { name: "Пряниковий будиночок", price: 25, w: 1, h: 1, v: 1, souv: "amela" },
+  nutcracker: { name: "Лускунчик", price: 30, w: 1, h: 1, v: 2, souv: "amela" },
+  candle: { name: "Свічка-ялинка", price: 12, w: 1, h: 1, v: 1, light: true, souv: "amela" },
+  wreath: { name: "Різдвяний вінок", price: 18, w: 1, h: 1, v: 1, flat: true, wall: true, souv: "amela" },
+  deerfig: { name: "Фігурка оленя", price: 28, w: 1, h: 1, v: 1, souv: "winterfell" },
+  huskytoy: { name: "Плюшевий хаскі", price: 22, w: 1, h: 1, v: 1, souv: "winterfell" },
+  sdrum: { name: "Саамський бубон", price: 35, w: 1, h: 1, v: 1, flat: true, wall: true, souv: "winterfell" },
+  aurorajar: { name: "Сяйво в банці", price: 40, w: 1, h: 1, v: 1, light: true, souv: "winterfell" },
+  monomodel: { name: "Модель монорейки", price: 45, w: 2, h: 1, v: 1, souv: "aurora" },
+  mountpic: { name: "Картина «Гори»", price: 30, w: 2, h: 1, v: 1, flat: true, wall: true, souv: "aurora" },
+  rinkcup: { name: "Кубок ковзанки", price: 50, w: 1, h: 1, v: 1, souv: "aurora" },
+  skiswall: { name: "Лижі на стіні", price: 30, w: 1, h: 1, v: 1, flat: true, wall: true, souv: "ski" },
+  medal: { name: "Медаль «Спуск»", price: 20, w: 1, h: 1, v: 1, flat: true, wall: true, souv: "ski" },
+  crystal: { name: "Гірський кришталь", price: 35, w: 1, h: 1, v: 1, light: true, souv: "ski" },
+  minisled: { name: "Санчата-сувенір", price: 18, w: 1, h: 1, v: 1, souv: "ski" },
+  snowboard: { name: "Сноуборд-стійка", price: 38, w: 1, h: 1, v: 2, souv: "ski" },
 };
+// назви наборів сувенірів
+export const SOUV_SETS = { amela: "Сувеніри Amela", winterfell: "Сувеніри Winterfell", aurora: "Сувеніри Aurora", ski: "Сувеніри лижної траси" };
+// куди дивиться стілець: v = колір + 2 × напрям
+export function chairFace(v) { return ["down", "left", "right", "up"][Math.floor((v || 0) / 2) % 4]; }
 const FCOL = ["#d63c3c", "#3d7fd9", "#4caf6a", "#d25a9c"];
 
 function furnSprite(id, v = 0) {
   const f = FURN[id];
   const W = f.w * 16, Hh = f.h * 16;
-  const extra = id === "lamp" ? 16 : id === "xtree" ? 16 : id === "shelf" || id === "piano" || id === "fireplace" ? 12 : 6;
+  const extra = id === "lamp" ? 16 : id === "xtree" ? 16 : id === "shelf" || id === "piano" || id === "fireplace" || id === "nutcracker" || id === "snowboard" ? 12 : id === "chair" ? 8 : 6;
   const [c, ctx] = makeCanvas(W, Hh + extra);
   const p = P(ctx);
   const o = extra;
@@ -644,10 +683,92 @@ function furnSprite(id, v = 0) {
       p(3, o + 10, 2, 5, "#4a2e1e"); p(27, o + 10, 2, 5, "#4a2e1e");
       p(10, o + 2, 10, 5, "#f2f2f2"); p(22, o - 1, 4, 4, "#f0c544"); p(23, o - 3, 2, 2, "#ff9a3c");
       break;
-    case "chair":
-      p(3, o - 4, 10, 8, v ? "#5a3a24" : "#a87446"); p(4, o - 3, 8, 1, shade(v ? "#5a3a24" : "#a87446", 0.2));
-      p(3, o + 4, 10, 5, v ? "#6e4429" : "#c9a27a"); p(4, o + 9, 2, 5, "#4a2e1e"); p(10, o + 9, 2, 5, "#4a2e1e");
+    case "chair": {
+      const back = v % 2 ? "#5a3a24" : "#a87446", seat = v % 2 ? "#6e4429" : "#c9a27a";
+      const face = chairFace(v);
+      if (face === "down") {
+        p(3, o - 4, 10, 8, back); p(4, o - 3, 8, 1, shade(back, 0.2));
+        p(3, o + 4, 10, 5, seat); p(4, o + 9, 2, 5, "#4a2e1e"); p(10, o + 9, 2, 5, "#4a2e1e");
+      } else if (face === "up") {
+        p(3, o + 1, 10, 4, shade(seat, 0.1)); p(4, o + 9, 2, 5, "#4a2e1e"); p(10, o + 9, 2, 5, "#4a2e1e");
+        p(3, o + 3, 10, 8, back); p(4, o + 4, 8, 1, shade(back, 0.2)); p(4, o + 7, 8, 1, shade(back, -0.2));
+      } else {
+        const L = face === "left";
+        p(2, o + 4, 12, 4, seat); p(2, o + 4, 12, 1, shade(seat, 0.2));
+        p(L ? 11 : 2, o - 5, 3, 13, back); p(L ? 11 : 2, o - 5, 3, 1, shade(back, 0.25));
+        p(3, o + 8, 2, 6, "#4a2e1e"); p(11, o + 8, 2, 6, "#4a2e1e");
+      }
       break;
+    }
+    case "gingerhouse":
+      p(2, o + 4, 12, 10, "#b9783d"); for (let i = 0; i < 6; i++) p(8 - i - 1, o - 2 + i, i * 2 + 2, 1, "#f2f2f2");
+      p(1, o + 3, 14, 2, "#f2f2f2"); p(6, o + 8, 4, 6, "#6e4429"); p(3, o + 6, 2, 2, "#ffd86a"); p(11, o + 6, 2, 2, "#ffd86a");
+      p(4, o + 11, 1, 1, "#d63c3c"); p(11, o + 10, 1, 1, "#4caf6a"); p(7, o + 1, 2, 2, "#d63c3c");
+      break;
+    case "nutcracker": {
+      const cc = v ? "#2c4a9a" : "#d63c3c";
+      p(5, o - 6, 6, 4, "#1b1f2e"); p(5, o - 7, 6, 1, "#f0c544"); p(5, o - 2, 6, 4, "#f1c39e"); p(6, o, 4, 2, "#f2f2f2");
+      p(4, o + 2, 8, 6, cc); p(4, o + 4, 8, 1, "#f0c544"); p(3, o + 2, 1, 5, cc); p(12, o + 2, 1, 5, cc);
+      p(5, o + 8, 2, 5, "#1b1f2e"); p(9, o + 8, 2, 5, "#1b1f2e"); p(4, o + 13, 8, 1, "#3a2416");
+      break;
+    }
+    case "candle":
+      p(6, o - 2, 4, 14, "#f2ead8"); p(7, o - 6, 2, 3, "#ffd25a"); p(7, o - 4, 2, 2, "#ff8a3c"); p(3, o + 10, 10, 4, "#24704d");
+      p(4, o + 9, 2, 2, "#d63c3c"); p(10, o + 9, 2, 2, "#d63c3c");
+      break;
+    case "wreath":
+      for (let a = 0; a < 16; a++) { const ang = (a / 16) * Math.PI * 2; p(Math.round(8 + Math.cos(ang) * 5) - 1, Math.round(o + 5 + Math.sin(ang) * 5) - 1, 3, 3, a % 3 ? "#2f7a55" : "#1d5a3e"); }
+      p(6, o + 9, 4, 3, "#d63c3c"); p(4, o + 1, 2, 2, "#f0c544"); p(11, o + 6, 2, 2, "#f0c544");
+      break;
+    case "deerfig":
+      p(3, o + 3, 10, 5, "#8a5532"); p(10, o - 1, 4, 5, "#8a5532"); p(11, o - 4, 1, 3, "#c9a27a"); p(13, o - 4, 1, 3, "#c9a27a"); p(10, o - 5, 2, 1, "#c9a27a");
+      p(4, o + 8, 2, 4, "#6a3e20"); p(10, o + 8, 2, 4, "#6a3e20"); p(2, o + 12, 12, 2, "#f2ead8"); p(12, o, 1, 1, "#222");
+      break;
+    case "huskytoy":
+      p(3, o + 3, 10, 9, "#8a8f99"); p(4, o + 5, 8, 7, "#f2f2f2"); p(3, o - 2, 10, 6, "#8a8f99"); p(3, o - 4, 2, 3, "#8a8f99"); p(11, o - 4, 2, 3, "#8a8f99");
+      p(5, o, 6, 4, "#f2f2f2"); p(6, o, 1, 1, "#5aa8e8"); p(9, o, 1, 1, "#5aa8e8"); p(7, o + 2, 2, 1, "#222"); p(4, o + 12, 3, 2, "#8a8f99"); p(9, o + 12, 3, 2, "#8a8f99");
+      break;
+    case "sdrum":
+      for (let y = 0; y < 12; y++) { const w = Math.round(6 * Math.sqrt(1 - ((y - 5.5) / 6) ** 2)); p(8 - w, o + y, w * 2, 1, "#e0c08a"); }
+      p(3, o + 5, 10, 1, "#b8302f"); p(7, o + 1, 2, 10, "#b8302f"); p(4, o + 2, 2, 2, "#2c4a9a"); p(10, o + 8, 2, 2, "#2c4a9a");
+      break;
+    case "aurorajar":
+      p(4, o, 8, 12, "#bfe3ff80"); p(4, o, 8, 12, "#24325c"); p(5, o + 2, 6, 2, "#5ff0b8"); p(5, o + 5, 6, 2, "#8affd8"); p(6, o + 7, 4, 2, "#a07aff");
+      p(5, o - 2, 6, 2, "#a87446"); p(4, o + 12, 8, 1, "#9fc3ef"); p(5, o + 1, 1, 9, "#ffffff40");
+      break;
+    case "monomodel":
+      p(2, o + 9, 28, 2, "#8a8f99"); p(6, o + 11, 2, 4, "#5a5f6a"); p(24, o + 11, 2, 4, "#5a5f6a"); p(1, o + 14, 30, 1, "#3a2416");
+      p(6, o + 1, 20, 8, "#3d7fd9"); p(6, o + 1, 20, 2, "#7ab0ff"); for (let x = 9; x < 24; x += 5) p(x, o + 3, 3, 3, "#bfe3ff"); p(4, o + 4, 2, 4, "#2c5aa8"); p(26, o + 4, 2, 4, "#2c5aa8");
+      break;
+    case "mountpic":
+      p(1, o - 2, 30, 16, "#8a5a3b"); p(3, o, 26, 12, "#9fc3ef");
+      for (let x = 3; x < 29; x++) { const hgt = Math.round(9 - Math.abs(((x * 0.7) % 9) - 4.5) * 1.6); p(x, o + 12 - hgt, 1, hgt, "#5a6f9a"); p(x, o + 12 - hgt, 1, Math.min(2, hgt), "#ffffff"); }
+      p(3, o + 1, 26, 2, "#5ff0b860");
+      break;
+    case "rinkcup":
+      p(4, o - 2, 8, 7, "#f0c544"); p(4, o - 2, 8, 1, "#fff2a8"); p(2, o - 1, 2, 4, "#f0c544"); p(12, o - 1, 2, 4, "#f0c544");
+      p(6, o + 5, 4, 3, "#c8a030"); p(4, o + 8, 8, 3, "#6e4429"); p(3, o + 11, 10, 3, "#4a2e1e"); p(7, o, 2, 2, "#ffffff");
+      break;
+    case "skiswall":
+      p(4, o - 2, 3, 15, "#d63c3c"); p(9, o - 2, 3, 15, "#d63c3c"); p(4, o - 2, 3, 2, "#ffffff"); p(9, o - 2, 3, 2, "#ffffff"); p(2, o + 6, 12, 2, "#5a3a24");
+      p(5, o, 1, 12, "#b8302f"); p(10, o, 1, 12, "#b8302f");
+      break;
+    case "medal":
+      p(5, o - 2, 2, 6, "#3d7fd9"); p(9, o - 2, 2, 6, "#d63c3c"); p(4, o + 4, 8, 8, "#f0c544"); p(5, o + 5, 6, 6, "#ffd86a"); p(7, o + 6, 2, 4, "#c8a030");
+      break;
+    case "crystal":
+      p(6, o - 3, 4, 14, "#9fe0ff"); p(3, o + 1, 4, 10, "#7ac8ff"); p(10, o + 2, 3, 9, "#bfeaff"); p(7, o - 3, 1, 12, "#ffffff"); p(2, o + 11, 12, 3, "#6a6f7a");
+      break;
+    case "minisled":
+      p(2, o + 4, 12, 4, "#d63c3c"); p(2, o + 4, 12, 1, "#ff7a6a"); p(1, o + 9, 14, 1, "#8a8f99"); p(0, o + 7, 2, 2, "#8a8f99"); p(3, o + 8, 1, 1, "#8a8f99"); p(12, o + 8, 1, 1, "#8a8f99");
+      p(4, o + 11, 8, 2, "#f2ead8");
+      break;
+    case "snowboard": {
+      const bc = v ? "#5ff0b8" : "#ff8ab8";
+      p(5, o - 6, 6, 18, bc); p(6, o - 7, 4, 1, bc); p(6, o + 12, 4, 1, bc); p(6, o - 4, 4, 2, "#1b1f2e"); p(6, o + 6, 4, 2, "#1b1f2e"); p(7, o - 1, 2, 5, "#ffffff");
+      p(3, o + 12, 10, 2, "#6a6f7a");
+      break;
+    }
     case "rug":
       p(1, o + 1, 30, 30, col); p(3, o + 3, 26, 26, shade(col, 0.2)); p(5, o + 5, 22, 22, col);
       for (let i = 0; i < 4; i++) { p(8 + i * 5, o + 14, 3, 3, "#f2f2f2"); }
@@ -721,6 +842,138 @@ function furnSprite(id, v = 0) {
   return outlineCanvas(c);
 }
 
+// ---------- нові об'єкти: Aurora, тераса, підйомник ----------
+function benchBackSprite() {
+  // лавка, повернута спинкою до камери (сидять обличчям на північ)
+  const [c, ctx] = makeCanvas(32, 18);
+  const p = P(ctx);
+  const w = "#8a5a3b";
+  p(2, 3, 28, 4, shade(w, 0.12)); p(2, 3, 28, 1, "#ffffff");
+  p(2, 8, 28, 3, w); p(2, 12, 28, 3, w); p(2, 8, 28, 1, shade(w, 0.2)); p(2, 12, 28, 1, shade(w, 0.2));
+  p(4, 15, 2, 3, "#2e3440"); p(26, 15, 2, 3, "#2e3440"); p(6, 7, 1, 8, "#5a3a24"); p(25, 7, 1, 8, "#5a3a24");
+  p(3, 2, 12, 1, "#ffffff");
+  return outlineCanvas(c);
+}
+
+function iglooSprite() {
+  const [c, ctx] = makeCanvas(48, 34);
+  const p = P(ctx);
+  for (let y = 0; y < 30; y++) {
+    const w = Math.round(23 * Math.sqrt(Math.max(0, 1 - ((30 - y) / 30) ** 2)));
+    p(24 - w, y + 4, w * 2, 1, y < 6 ? "#ffffff" : "#e8f0fa");
+    if (y % 6 === 5) p(24 - w, y + 4, w * 2, 1, "#c8d6ea");
+  }
+  for (let y = 10; y < 34; y += 6) for (let x = (y / 6) % 2 ? 6 : 10; x < 44; x += 9) p(x, y, 1, 5, "#c8d6ea");
+  p(17, 20, 14, 14, "#c8d6ea"); p(19, 22, 10, 12, "#2b3048"); p(20, 22, 8, 2, "#ffb860");
+  p(8, 8, 3, 2, "#ffffff");
+  return outlineCanvas(c);
+}
+
+function photoFrameSprite() {
+  const [c, ctx] = makeCanvas(32, 40);
+  const p = P(ctx);
+  const w = "#8a5a3b";
+  p(1, 4, 4, 36, w); p(27, 4, 4, 36, w); p(1, 4, 30, 4, w); p(1, 24, 30, 3, w);
+  p(1, 3, 30, 2, "#ffffff");
+  for (let x = 3; x < 30; x += 4) p(x, 9, 2, 2, ["#d63c3c", "#f0c544", "#4caf6a", "#3d7fd9"][(x / 4) % 4]);
+  p(9, 0, 14, 6, "#3d7fd9"); p(10, 1, 12, 4, "#5ff0b8"); p(11, 2, 10, 2, "#ffffff");
+  return outlineCanvas(c);
+}
+
+function skiRackSprite() {
+  const [c, ctx] = makeCanvas(32, 34);
+  const p = P(ctx);
+  p(1, 20, 30, 3, "#6e4429"); p(2, 30, 2, 4, "#4a2e1e"); p(28, 30, 2, 4, "#4a2e1e"); p(1, 28, 30, 2, "#6e4429");
+  const cols = ["#d63c3c", "#3d7fd9", "#f0c544", "#4caf6a", "#d25a9c", "#f2f2f2"];
+  for (let i = 0; i < 6; i++) { const x = 3 + i * 5; p(x, 2 + (i % 2) * 2, 3, 30, cols[i]); p(x, 2 + (i % 2) * 2, 3, 2, "#ffffff"); p(x + 1, 6, 1, 24, shade(cols[i], -0.2)); }
+  p(0, 0, 32, 2, "#ffffff");
+  return outlineCanvas(c);
+}
+
+function sledRackSprite() {
+  const [c, ctx] = makeCanvas(32, 26);
+  const p = P(ctx);
+  for (let i = 0; i < 3; i++) {
+    const y = 4 + i * 6;
+    p(3, y, 26, 4, i % 2 ? "#3d7fd9" : "#d63c3c"); p(3, y, 26, 1, "#ffffff40");
+    p(1, y + 4, 30, 1, "#8a8f99"); p(0, y + 2, 2, 3, "#8a8f99");
+  }
+  p(3, 2, 20, 2, "#ffffff");
+  return outlineCanvas(c);
+}
+
+function liftStationSprite() {
+  const [c, ctx] = makeCanvas(64, 56);
+  const p = P(ctx);
+  p(4, 24, 56, 32, "#c9a27a"); for (let y = 26; y < 56; y += 5) p(4, y, 56, 1, "#a87446");
+  p(10, 34, 12, 10, "#2b3f66"); p(11, 35, 4, 3, "#9fc3ef"); p(42, 34, 12, 10, "#2b3f66"); p(43, 35, 4, 3, "#9fc3ef");
+  for (let x = 0; x < 64; x++) { const t = 10 + Math.abs(x - 32) * 0.3; p(x, Math.round(t), 1, 26 - Math.round(t), "#3c4a66"); p(x, Math.round(t), 1, 3, "#f2f7ff"); }
+  p(0, 24, 64, 2, "#2c3650");
+  // велике колесо підйомника
+  for (let a = 0; a < 24; a++) { const ang = (a / 24) * Math.PI * 2; p(Math.round(32 + Math.cos(ang) * 9), Math.round(8 + Math.sin(ang) * 4), 2, 2, "#8a8f99"); }
+  p(31, 6, 2, 6, "#5a5f6a");
+  p(24, 44, 16, 12, "#6e4429"); p(38, 50, 1, 1, "#f0c544");
+  p(26, 26, 12, 6, "#f0c544"); p(28, 28, 8, 2, "#3a2416");
+  return outlineCanvas(c);
+}
+
+function liftPostSprite() {
+  const [c, ctx] = makeCanvas(24, 64);
+  const p = P(ctx);
+  p(10, 6, 4, 58, "#6a6f7a"); p(10, 6, 1, 58, "#8a8f99");
+  p(0, 4, 24, 3, "#5a5f6a"); p(0, 3, 24, 1, "#ffffff");
+  p(1, 7, 3, 3, "#3a3d48"); p(20, 7, 3, 3, "#3a3d48");
+  p(8, 60, 8, 4, "#5a5f6a");
+  return outlineCanvas(c);
+}
+
+function poleSprite(v) {
+  const [c, ctx] = makeCanvas(6, 24);
+  const p = P(ctx);
+  const col = v ? "#3d7fd9" : "#e0793a";
+  for (let y = 0; y < 22; y += 4) p(2, y, 2, 4, (y / 4) % 2 ? "#1b1f2e" : col);
+  p(1, 22, 4, 2, "#5a5f6a");
+  return outlineCanvas(c);
+}
+
+function gazeboSprite() {
+  const [c, ctx] = makeCanvas(56, 70);
+  const p = P(ctx);
+  // підлога
+  p(4, 54, 48, 12, "#a87446"); for (let x = 4; x < 52; x += 6) p(x, 54, 1, 12, "#8a5a3b");
+  p(4, 66, 48, 2, "#6e4429");
+  // стовпчики
+  for (const x of [6, 24, 46]) { p(x, 26, 4, 30, "#f2ead8"); p(x, 26, 1, 30, "#ffffff"); }
+  // перила
+  p(6, 46, 44, 2, "#f2ead8"); for (let x = 9; x < 48; x += 4) p(x, 48, 1, 6, "#e8dcc4");
+  // дах
+  for (let y = 0; y < 26; y++) { const w = Math.round(4 + y * 1.0); p(28 - w, y + 2, w * 2, 1, y < 10 ? "#f2f7ff" : "#3a5a3a"); if (y % 4 === 3 && y > 10) p(28 - w, y + 2, w * 2, 1, "#2f4a2f"); }
+  p(26, 0, 4, 4, "#f0c544");
+  // гірлянда
+  for (let x = 3; x < 54; x += 5) p(x, 29 + Math.round(Math.sin(x * 0.35) * 2), 2, 2, ["#ffd25a", "#ff7a6a", "#7ad0ff", "#9dffc8"][Math.floor(x / 5) % 4]);
+  return outlineCanvas(c);
+}
+
+function heaterSprite() {
+  const [c, ctx] = makeCanvas(14, 36);
+  const p = P(ctx);
+  p(6, 8, 2, 24, "#8a8f99"); p(3, 32, 8, 4, "#5a5f6a");
+  p(1, 2, 12, 4, "#8a8f99"); p(0, 1, 14, 1, "#c8ccd8"); p(4, 6, 6, 3, "#ff8a3c"); p(5, 7, 4, 1, "#ffd25a");
+  p(0, 0, 14, 1, "#ffffff");
+  return outlineCanvas(c);
+}
+
+function liftChairSprite(occupied) {
+  const [c, ctx] = makeCanvas(18, 22);
+  const p = P(ctx);
+  p(8, 0, 2, 10, "#3a3d48");
+  p(2, 10, 14, 2, "#3a3d48"); p(2, 10, 2, 8, "#3a3d48"); p(14, 10, 2, 8, "#3a3d48");
+  p(3, 15, 12, 3, occupied ? "#d63c3c" : "#3d7fd9"); p(3, 12, 12, 3, occupied ? "#b8302f" : "#2c5aa8");
+  p(3, 20, 12, 1, "#3a3d48");
+  return outlineCanvas(c);
+}
+export function liftChair(occ) { return cached("liftchair" + (occ ? 1 : 0), () => liftChairSprite(occ)); }
+
 // ---------- реестр объектов ----------
 const spriteCache = new Map();
 function cached(key, fn) {
@@ -737,7 +990,16 @@ export const OBJ = {
   boulder: { fp: [2, 1], spr: (o) => cached("boulder" + (o.seed % 3), () => rockSprite(o.seed % 3 + 19, true)) },
   building: { fp: null, spr: (o) => cached("bld" + o.key + "|" + o.wall + "|" + (o.roof || ""), () => buildingSprite(o)) },
   lamp: { fp: [1, 1], spr: () => cached("lamp", lampSprite), light: (o) => [{ x: o.px + 8, y: o.py - 18, r: 52, c: "255,196,118", night: true }] },
-  bench: { fp: [2, 1], spr: (o) => cached("bench", () => benchSprite(0)), sit: true },
+  bench: { fp: [2, 1], spr: (o) => (o.face === "up" ? cached("benchUp", benchBackSprite) : cached("bench", () => benchSprite(0))), sit: true },
+  igloo: { fp: [3, 2], spr: () => cached("igloo", iglooSprite), light: (o) => [{ x: o.px + 24, y: o.py + 22, r: 30, c: "255,184,96", night: true }] },
+  photoframe: { fp: [2, 1], spr: () => cached("photoframe", photoFrameSprite) },
+  skirack: { fp: [2, 1], spr: () => cached("skirack", skiRackSprite) },
+  sledrack: { fp: [2, 1], spr: () => cached("sledrack", sledRackSprite) },
+  liftstation: { fp: [3, 2], spr: () => cached("liftstation", liftStationSprite), light: (o) => [{ x: o.px + 32, y: o.py + 6, r: 50, c: "255,214,140", night: true }] },
+  liftpost: { fp: [1, 1], spr: () => cached("liftpost", liftPostSprite), nosolid: true },
+  pole: { fp: [1, 1], spr: (o) => cached("pole" + (o.v || 0), () => poleSprite(o.v || 0)), nosolid: true },
+  gazebo: { fp: [3, 2], spr: () => cached("gazebo", gazeboSprite), light: (o) => [{ x: o.px + 24, y: o.py - 10, r: 54, c: "255,214,150", night: true }] },
+  heater: { fp: [1, 1], spr: () => cached("heater", heaterSprite), light: (o) => [{ x: o.px + 8, y: o.py - 12, r: 40, c: "255,150,70", flicker: true }], warm: true },
   fence: { fp: [1, 1], spr: () => cached("fenceH", () => fenceSprite(false)) },
   fencev: { fp: [1, 1], spr: () => cached("fenceV", () => fenceSprite(true)) },
   board: { fp: [1, 1], spr: () => cached("boardH", () => boardSprite(false)) },
@@ -905,6 +1167,7 @@ export function prepareObject(o) {
   o.lights = def.light ? def.light(o) : [];
   if (o.type === "building") {
     o.lights = (o._windows || []).map(([wx, wy, ww, wh]) => ({ x: o.sx + wx + ww / 2, y: o.sy + wy + wh / 2 + 6, r: 34, c: "255,200,120", night: true }));
+    for (const [lx, ly] of o._lanterns || []) o.lights.push({ x: o.sx + lx, y: o.sy + ly, r: 30, c: "255,214,130", night: true });
     if (o._chimney) o.smoke = [o.sx + o._chimney[0], o.sy + o._chimney[1]];
   }
   if (def.smoke) o.smoke = def.smoke(o);
@@ -971,6 +1234,16 @@ export function renderGround(map) {
         case T.STAIRS: {
           p(X, Y, 16, 16, "#9aa3b0");
           for (let j = 0; j < 16; j += 4) { p(X, Y + j, 16, 3, "#b8c0cc"); p(X, Y + j + 3, 16, 1, "#6b7486"); p(X + 2 + Math.floor(h(j) * 10), Y + j, 4, 1, "#ffffff"); }
+          break;
+        }
+        case T.PISTE: {
+          // укатана лижна траса «вельвет»
+          p(X, Y, 16, 16, "#f2f7fd");
+          for (let i = 0; i < 16; i += 2) p(X + i, Y, 1, 16, (x + i) % 4 === 0 ? "#e2ebf7" : "#eaf1fa");
+          if (h(3) < 0.25) p(X + Math.floor(h(4) * 14), Y + Math.floor(h(5) * 14), 2, 1, "#ffffff");
+          const side = (dx) => { const t2 = get(x + dx, y); return t2 !== T.PISTE && t2 !== -1; };
+          if (side(-1)) { p(X, Y, 2, 16, "#d6e2f0"); }
+          if (side(1)) { p(X + 14, Y, 2, 16, "#d6e2f0"); }
           break;
         }
         case T.WOOD: {

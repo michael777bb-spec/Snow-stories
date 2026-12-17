@@ -198,14 +198,39 @@ export class GameRoom extends DurableObject {
     return out;
   }
 
+  byId(id) {
+    for (const o of this.sessions.values()) if (o.id === id) return o;
+    return null;
+  }
+
   releaseHouse(s) {
     if (!s.house) return;
     const id = s.house;
     s.house = null;
     const h = this.houses.get(id);
     if (h && h.owner === s.id) {
+      // якщо в будинку живе сусід без свого дому — він стає господарем
+      const heir = (h.mates || []).map((m) => this.byId(m)).find((o) => o && !o.house);
+      if (heir) {
+        heir.house = id;
+        const nh = { owner: heir.id, name: heir.name, layout: [], color: null, guests: [], mates: (h.mates || []).filter((m) => m !== heir.id) };
+        this.houses.set(id, nh);
+        this.broadcast({ t: "house", house: id, ...nh, heir: true });
+        return;
+      }
       this.houses.delete(id);
       this.broadcast({ t: "house", house: id, owner: null });
+    }
+  }
+
+  // гравець пішов — прибираємо його з гостей і сусідів
+  forgetVisitor(s) {
+    for (const [id, h] of this.houses) {
+      const g = (h.guests || []).filter((x) => x !== s.id), m = (h.mates || []).filter((x) => x !== s.id);
+      if (g.length !== (h.guests || []).length || m.length !== (h.mates || []).length) {
+        h.guests = g; h.mates = m;
+        this.broadcast({ t: "house", house: id, ...h });
+      }
     }
   }
 
@@ -265,9 +290,38 @@ export class GameRoom extends DurableObject {
           return;
         }
         if (s.house && s.house !== house) this.releaseHouse(s);
-        const h = { owner: s.id, name: s.name, layout: cleanLayout(msg.layout), color: cleanColor(msg.color) };
+        const h = { owner: s.id, name: s.name, layout: cleanLayout(msg.layout), color: cleanColor(msg.color), guests: [], mates: [] };
         this.houses.set(house, h);
         s.house = house;
+        this.broadcast({ t: "house", house, ...h });
+        break;
+      }
+      // стук у двері чужого будинку
+      case "knock": {
+        const house = str(msg.house, 32);
+        const h = this.houses.get(house);
+        if (!h) return;
+        if (h.owner === s.id || (h.guests || []).includes(s.id) || (h.mates || []).includes(s.id)) { this.send(s, { t: "enter", house }); return; }
+        const owner = this.byId(h.owner);
+        if (!owner) return;
+        if (s.lastKnock && Date.now() - s.lastKnock < 4000) return;
+        s.lastKnock = Date.now();
+        this.send(owner, { t: "knock", house, from: s.id, name: s.name });
+        this.send(s, { t: "knocked", house });
+        break;
+      }
+      // господар відповідає: guest — гість, mate — сусід, deny — відмова, revoke — забрати дозвіл
+      case "admit": {
+        const house = str(msg.house, 32);
+        const h = this.houses.get(house);
+        if (!h || h.owner !== s.id) return;
+        const id = Number(msg.id) | 0, role = str(msg.role, 8);
+        const who = this.byId(id);
+        h.guests = (h.guests || []).filter((x) => x !== id);
+        h.mates = (h.mates || []).filter((x) => x !== id);
+        if (role === "guest") h.guests.push(id);
+        else if (role === "mate") h.mates.push(id);
+        if (who) this.send(who, { t: role === "guest" || role === "mate" ? "admitted" : role === "revoke" ? "revoked" : "denied", house, role, owner: s.name });
         this.broadcast({ t: "house", house, ...h });
         break;
       }
@@ -318,6 +372,7 @@ export class GameRoom extends DurableObject {
     // Игрок вышел — его дом снова свободен. Обстановка хранится у игрока
     // и вернётся, когда он заселится в любой другой дом.
     this.releaseHouse(s);
+    this.forgetVisitor(s);
     if (s.id) this.broadcast({ t: "leave", id: s.id });
   }
 }

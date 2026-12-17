@@ -1,7 +1,7 @@
 // Интерфейс: редактор персонажа, HUD, чат, гаманець, рюкзак, карта, магазины, мини-игры, сенсорное управление
 import { PAL, HATS, COATS, GLASSES, HAIR_STYLES, MAX_PLAYERS, TILE, escapeHtml, clockText, gameHour, nightness, randomLookKeep, makeCanvas, guessGender, g as gw, hash2 } from "./util.js";
 import { getCharSprite, ITEMS, DRINKS, FOODS, GEAR, itemIcon } from "./sprites.js";
-import { FURN, furnIcon, WALLS, HOUSE_ROOFS, HOUSE_INNER } from "./world.js";
+import { FURN, furnIcon, WALLS, HOUSE_ROOFS, HOUSE_INNER, SOUV_SETS } from "./world.js";
 import { MAP_INFO } from "./maps.js";
 import { saveProfile, addCoins, invAdd, furnAdd, cloud, formatCode, parseCode, fetchCloudProfile, normalizeProfile, flushProfile } from "./profile.js";
 import { ico, iconUrl, iconCanvas } from "./icons.js";
@@ -546,12 +546,15 @@ export class UI {
     if (g.jobs.rinkNext >= 0) st.push(["star", "Ковзанка " + Math.min(4, g.jobs.rinkCount) + "/4"]);
     if (g.jobs.fishing) st.push(["snowball", "Риболовля..."]);
     if (g.myHouse) st.push(["house", "Ваш будинок №" + g.myHouse.slice(1)]);
+    const mh = g.mateHouse();
+    if (mh && mh !== g.myHouse) st.push(["house", "Ваш дім №" + mh.slice(1) + " (сусід)"]);
+    if (g.profile.pet) st.push(["smile", g.profile.pet.at === "me" ? "Хаскі " + g.profile.pet.name : g.profile.pet.name + " у притулку"]);
     set("hud-status", st.map(([i, t]) => `<span class="chip">${ico(i)}${escapeHtml(t)}</span>`).join(""), true);
     // подпись основной сенсорной кнопки
     if (IS_TOUCH) {
-      const lbl = g.cutscene ? "Далі" : g.player.sit ? "Встати" : g.current ? shortPrompt(g.promptFor(g.current)) : g.jobs.fishing ? "Підсікти" : "Дія";
+      const lbl = g.cutscene ? "Далі" : g.player.sit ? "Встати" : g.player.mount ? "Злізти" : g.current ? shortPrompt(g.promptFor(g.current)) : g.jobs.fishing ? "Підсікти" : "Дія";
       set("t-e-label", lbl);
-      const has = !!(g.current || g.cutscene || g.jobs.fishing || g.player.sit);
+      const has = !!(g.current || g.cutscene || g.jobs.fishing || g.player.sit || g.player.mount);
       if (c.tHas !== has) { c.tHas = has; $("#t-e").classList.toggle("ready", has); }
     }
     // мини-карта (≈12 раз в секунду)
@@ -825,6 +828,49 @@ export class UI {
 
   openInventory() { this.openBag(); }
 
+  // хтось стукає у ваш будинок
+  showKnock(m, answer) {
+    let box = $("#requests");
+    if (!box) { box = el("div", "requests"); box.id = "requests"; document.body.appendChild(box); }
+    const card = el("div", "req panel", `${ico("house")}<div class="req-txt"><b>${escapeHtml(m.name)}</b> стукає у ваш будинок №${escapeHtml(m.house.slice(1))}</div>`);
+    const row = el("div", "req-btns");
+    const done = (role) => { clearTimeout(timer); card.remove(); answer(role); };
+    const a = el("button", "btn small green", "Впустити в гості"); a.onclick = () => done("guest");
+    const mte = el("button", "btn small", "Зробити сусідом"); mte.onclick = () => done("mate");
+    const no = el("button", "btn small red", "Ні"); no.onclick = () => done("deny");
+    row.append(a, mte, no);
+    card.appendChild(row);
+    box.appendChild(card);
+    const timer = setTimeout(() => done("deny"), 30000);
+  }
+
+  openTame(onName) {
+    const names = ["Сніжок", "Бублик", "Аляска", "Буран", "Хмаринка", "Північ", "Ласка", "Вовчик"];
+    this.openModal("Приручити хаскі", (b) => {
+      b.innerHTML = `<div class="tame"><img class="tame-pic" src="${iconUrl("smile")}" alt=""><p>Хаскі довірливо дивиться на вас. Дайте йому ім'я — і він ходитиме за вами на всіх картах. Залишити його можна в притулку Winterfell і забрати будь-коли.</p></div>`;
+      const row = el("div", "name-row");
+      const inp = el("input");
+      inp.maxLength = 14;
+      inp.value = names[Math.floor(Math.random() * names.length)];
+      const ok = el("button", "btn green", "Приручити");
+      row.append(inp, ok);
+      b.appendChild(row);
+      const sug = el("div", "row-btns");
+      for (const n of names) { const t = el("button", "btn small", n); t.onclick = () => (inp.value = n); sug.appendChild(t); }
+      b.appendChild(sug);
+      inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") ok.click(); });
+      ok.onclick = () => { const v = inp.value.replace(/[<>]/g, "").trim() || "Сніжок"; this.closeModal(); onName(v); };
+      const pic = b.querySelector(".tame-pic");
+      import("./animals.js").then(({ animalSprite }) => {
+        const s = animalSprite("husky", 0, false);
+        const [c, ctx] = makeCanvas(s.width * 4, s.height * 4);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(s, 0, 0, c.width, c.height);
+        pic.src = c.toDataURL();
+      });
+    }, { icon: "smile", cls: "small-modal" });
+  }
+
   // відновлення прогресу за кодом (з іншого пристрою чи браузера)
   openRestore(onDone) {
     const p = this.profile;
@@ -994,7 +1040,11 @@ export class UI {
       b.innerHTML = "";
       b.appendChild(head());
       const tabs = el("div", "tabs");
-      for (const [k, n] of [["clothes", "Одяг"], ["gear", "Речі"], ["furn", "Меблі"]]) {
+      const souv = g?.map?.souv;
+      const tabsList = [["clothes", "Одяг"], ["gear", "Речі"], ["furn", "Меблі"]];
+      if (souv) tabsList.push(["souv", "Сувеніри"]);
+      if (tab === "souv" && !souv) tab = "clothes";
+      for (const [k, n] of tabsList) {
         const t = el("button", "tab" + (tab === k ? " on" : ""), n);
         t.onclick = () => { tab = this._shopTab = k; this.modal.refresh(); };
         tabs.appendChild(t);
@@ -1030,8 +1080,20 @@ export class UI {
           }
           grid.appendChild(card);
         }
+      } else if (tab === "souv") {
+        b.appendChild(el("div", "hint souv-hint", `${SOUV_SETS[souv] || "Сувеніри"} — є лише в цій крамниці. Ставляться у вашому будинку (B).`));
+        for (const [id, f] of Object.entries(FURN)) {
+          if (f.souv !== souv) continue;
+          const n = p.furn[id] || 0;
+          const card = el("div", "card", `${furnImg(id)}<div><b>${escapeHtml(f.name)}</b><div class="hint">у рюкзаку: ${n}</div></div>`);
+          const bb = el("button", "btn small green", coinHtml(f.price));
+          bb.onclick = () => buy(f.price, f.name, () => { furnAdd(p, id, 1); this.toast(`${f.name} — у рюкзаку. Поставте у себе вдома (B)`); });
+          card.appendChild(bb);
+          grid.appendChild(card);
+        }
       } else {
         for (const [id, f] of Object.entries(FURN)) {
+          if (f.souv) continue;
           const n = p.furn[id] || 0;
           const card = el("div", "card", `${furnImg(id)}<div><b>${escapeHtml(f.name)}</b><div class="hint">у рюкзаку: ${n}</div></div>`);
           const bb = el("button", "btn small green", coinHtml(f.price));
@@ -1130,7 +1192,7 @@ export class UI {
     const tab = this.buildTab || "furn";
     const head = el("div", "build-head", `${ico("house")}`);
     const tabs = el("div", "build-tabs");
-    for (const [k, n] of [["furn", "Меблі"], ["color", "Колір будинку"]]) {
+    for (const [k, n] of [["furn", "Меблі"], ["color", "Колір будинку"], ["people", "Мешканці"]]) {
       const t = el("button", "tab" + (tab === k ? " on" : ""), n);
       t.onclick = () => { this.buildTab = k; this.showBuild(true, g); };
       tabs.appendChild(t);
@@ -1148,6 +1210,26 @@ export class UI {
     head.appendChild(done);
     bar.appendChild(head);
     const fitJoy = () => requestAnimationFrame(() => document.body.style.setProperty("--bb-h", bar.offsetHeight + "px"));
+    if (tab === "people") {
+      const h = g.houses.get(g.myHouse);
+      const box = el("div", "house-people");
+      const row = (id, role) => {
+        const nm = g.remotes.get(id)?.name || "Гравець";
+        const r = el("div", "hp-row", `<b>${escapeHtml(nm)}</b><span class="hint">${role === "mate" ? "сусід — живе з вами" : "гість — може заходити"}</span>`);
+        const sw = el("button", "btn small", role === "mate" ? "Зробити гостем" : "Зробити сусідом");
+        sw.onclick = () => { g.answerKnock(g.myHouse, id, role === "mate" ? "guest" : "mate"); setTimeout(() => this.showBuild(true, g), 300); };
+        const rm = el("button", "btn small red", "Прибрати");
+        rm.onclick = () => { g.answerKnock(g.myHouse, id, "revoke"); setTimeout(() => this.showBuild(true, g), 300); };
+        r.append(sw, rm);
+        box.appendChild(r);
+      };
+      for (const id of h?.mates || []) row(id, "mate");
+      for (const id of h?.guests || []) row(id, "guest");
+      if (!box.children.length) box.appendChild(el("div", "hint", g.net?.online ? "Поки нікого. Коли хтось постукає у ваші двері, ви зможете впустити його в гості або зробити сусідом." : "У одиночному режимі гостей немає."));
+      bar.appendChild(box);
+      fitJoy();
+      return;
+    }
     if (tab === "color") {
       const cur = p.houseColor || {};
       const rows = [
@@ -1180,6 +1262,7 @@ export class UI {
     const list = el("div", "build-list");
     for (const [id, f] of Object.entries(FURN)) {
       const n = p.furn[id] || 0;
+      if (f.souv && !n && g.build?.sel !== id) continue;
       const it = el("div", "build-item" + (g.build?.sel === id ? " sel" : "") + (n ? "" : " empty"), `${furnImg(id, g.build?.sel === id ? g.build.v % (f.v || 1) : 0)}<span>${escapeHtml(f.name)}</span><small>${n ? "×" + n : "немає"}</small>`);
       it.onclick = () => {
         if (!n) return;
@@ -1187,6 +1270,7 @@ export class UI {
         g.build.v = 0;
         this.showBuild(true, g);
       };
+      if (f.souv) { list.appendChild(it); continue; }
       const plus = el("button", "btn tiny green", "+" + f.price);
       plus.title = "Купити ще";
       plus.onclick = (e) => {
@@ -1207,7 +1291,7 @@ export class UI {
 
 function shortPrompt(s) {
   s = String(s || "");
-  const map = [[/^Увійти додому/, "Додому"], [/^Увійти/, "Увійти"], [/^Вийти/, "Вийти"], [/^Заселитися/, "Заселитися"], [/^Переїхати/, "Переїхати"], [/^Зайти в гості/, "В гості"], [/^Доставити/, "Віддати"], [/^Сісти/, "Сісти"], [/^Поспати/, "Поспати"], [/^Прибрати сніг/, "Тримати"], [/^Порибалити/, "Рибалити"], [/^Підсікти/, "Підсікти"], [/^Погодувати/, "Годувати"], [/^Олені ситі/, "Ситі"], [/^Взяти посилку/, "Посилка"], [/^Посилка вже/, "Посилка"], [/^Дивитися/, "Дивитися"], [/^Стати до/, "Працювати"], [/вниз/, "Вниз"], [/нагору/, "Нагору"], [/кафе|меню|крамниц|Купити/i, "Купити"]];
+  const map = [[/^Увійти додому/, "Додому"], [/^Увійти/, "Увійти"], [/^Вийти/, "Вийти"], [/^Заселитися/, "Заселитися"], [/^Переїхати/, "Переїхати"], [/^Зайти в гості/, "В гості"], [/^Доставити/, "Віддати"], [/^Сісти/, "Сісти"], [/^Поспати/, "Поспати"], [/^Прибрати сніг/, "Тримати"], [/^Порибалити/, "Рибалити"], [/^Підсікти/, "Підсікти"], [/^Погодувати/, "Годувати"], [/^Олені ситі/, "Ситі"], [/^Взяти посилку/, "Посилка"], [/^Посилка вже/, "Посилка"], [/^Дивитися/, "Дивитися"], [/^Стати до/, "Працювати"], [/вниз/, "Вниз"], [/нагору/, "Нагору"], [/^Постукати/, "Стукати"], [/^Погладити/, "Гладити"], [/^Покататися/, "Верхи"], [/^Приручити/, "Приручити"], [/^Взяти лижі/, "Лижі"], [/^Взяти санки/, "Санки"], [/^Залишити/, "Залишити"], [/^Забрати/, "Забрати"], [/^Притулок/, "Притулок"], [/кафе|меню|крамниц|Купити/i, "Купити"]];
   for (const [re, t] of map) if (re.test(s)) return t;
   return s.length > 10 ? s.slice(0, 9) + "…" : s;
 }

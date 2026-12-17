@@ -158,6 +158,22 @@ async function refreshRooms() {
   if (r) { rooms = r; renderMaps(); }
 }
 
+// планшети й ноутбуки: якщо меню все ж не влазить по висоті — трохи зменшуємо його
+function fitMenu() {
+  const m = $("#menu"), parts = [$(".title"), $(".menu-main"), $("#menu-foot")];
+  for (const e of parts) e.style.zoom = "";
+  if (m.classList.contains("hidden") || innerWidth < 700 || innerHeight < 600) return;
+  let k = 1;
+  for (let i = 0; i < 6; i++) {
+    const over = Math.max(m.scrollHeight - m.clientHeight, ...[...document.querySelectorAll(".menu-left .editor, .menu-right .maps")].map((e) => e.scrollHeight - e.clientHeight));
+    if (over <= 1) break;
+    k = Math.max(0.55, k * Math.min(0.97, m.clientHeight / (m.clientHeight + over)));
+    for (const e of parts) e.style.zoom = k;
+  }
+}
+addEventListener("resize", () => requestAnimationFrame(fitMenu));
+$("#menu").addEventListener("click", () => setTimeout(fitMenu, 30));
+
 function showMenu() {
   $("#menu").classList.remove("hidden");
   document.body.classList.remove("in-game");
@@ -167,6 +183,7 @@ function showMenu() {
   refreshRooms();
   cancelAnimationFrame(menuAnim);
   animMenu();
+  requestAnimationFrame(fitMenu);
 }
 
 function loading(text) {

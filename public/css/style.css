@@ -744,3 +744,18 @@ body.building .joy:not(.active) { top: calc(100% - var(--bb-h, 140px) - 96px) !i
 .ewheel.show .ew-center { animation: pop .2s ease-out; }
 @keyframes ewIn { from { transform: translate(0, 0) scale(.2); opacity: 0; } }
 @media (max-height: 480px) { .ew-ring { --r: 118px; } .ew-btn { width: 64px; height: 64px; margin: -32px 0 0 -32px; } .ew-btn img.pi { width: 26px; height: 26px; } .ew-center { width: 86px; height: 86px; } }
+
+/* стук у двері */
+.requests { position: fixed; top: calc(120px + var(--safe-t)); left: 50%; transform: translateX(-50%); z-index: 65; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.req { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; max-width: 92vw; animation: pop .2s ease-out; }
+.req img.pi { width: 24px; height: 24px; }
+.req-txt { font-size: 9px; flex: 1; min-width: 180px; }
+.req-txt b { color: var(--gold); }
+.req-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.house-people { display: flex; flex-direction: column; gap: 6px; max-height: 120px; overflow-y: auto; }
+.hp-row { display: flex; align-items: center; gap: 8px; padding: 6px; background: rgba(7,11,34,.5); border: 2px solid var(--edge); }
+.hp-row b { color: var(--ice2); font-size: 9px; }
+.hp-row .hint { flex: 1; }
+.tame { display: flex; gap: 12px; align-items: center; }
+.tame-pic { width: 88px; height: 64px; object-fit: contain; flex-shrink: 0; }
+.souv-hint { grid-column: 1 / -1; color: var(--gold); }
