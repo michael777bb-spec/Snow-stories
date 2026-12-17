@@ -452,41 +452,51 @@ const NPC_LOOKS = {
 };
 
 // ======================= ВАГОН ПОТЯГА =======================
-// scene "train:<звідки>:<номер рейсу>" — однаковий для всіх пасажирів одного рейсу
+// scene "train:<звідки>:<номер рейсу>" — однаковий для всіх пасажирів одного рейсу.
+// Справжній вагон: кабіна машиніста | салон з рядами крісел і проходом | тамбур з титаном і туалетом
 function buildTrainCar(scene) {
   const from = scene.split(":")[1] || "amela";
-  const W = 23, H = 8;
+  const W = 24, H = 9;
   const b = newBuilder("train_" + from, W, H);
-  b.rect(0, 0, W, H, T.WOOD);
+  b.rect(0, 0, W, H, T.TFLOOR);
   b.rect(0, 0, W, 3, T.WALL);
+  b.rect(1, 5, W - 2, 1, T.TCARPET);
   b.rect(0, 0, 1, H, T.BORDER); b.rect(W - 1, 0, 1, H, T.BORDER); b.rect(0, H - 1, W, 1, T.BORDER);
-  const dx = W - 4;
+  // вихід — двері в нижній стіні тамбура
+  const dx = 21;
   b.set(dx, H - 1, T.DOOR); b.reserve(dx, H - 2, 1, 1);
   b.interact(dx, H - 1, "exit", "Вийти на перон", {}, 12);
-  // великі вікна по всій стіні
-  const wins = [];
-  for (let wx = 2; wx < W - 3; wx += 3) wins.push({ x: wx * TILE + 3, y: 10, w: 42, h: 26 });
-  // кабіна машиніста за скляною перегородкою
-  b.add("counter", 1, 3, { w: 2 });
-  for (const y of [3, 4, 5, 6]) b.add("railv", 4, y);
-  // затишні купе: крісла одне навпроти одного, між ними столик; знизу — дивани
-  for (const x of [6, 10, 14]) {
-    b.add("f_armchair", x, 3, { v: 7, r: 3 }); b.add("f_roundtable", x + 1, 3, { v: 1 }); b.add("f_armchair", x + 2, 3, { v: 7, r: 1 });
-    b.add("f_sofa", x, 6, { v: 11, r: 2 });
-    b.add("f_garland", x, 1, { v: 0 });
+  // перегородки з розсувними дверима (прохід по доріжці)
+  for (const px of [4, 19]) {
+    for (const y of [3, 4, 6, 7]) b.add("tpanel", px, y, { v: px === 4 ? 1 : 0 });
+    b.add("tdoor", px, 5);
   }
-  b.add("f_rug", 9, 4, { v: 6 }); b.add("f_rug", 13, 4, { v: 6 });
-  b.add("f_plant", 18, 3, { v: 0 }); b.add("f_lamp", 18, 6, { v: 1 });
-  // куточок провідниці: титан з окропом
-  b.add("f_counter", 20, 3, { v: 1 }); b.add("f_counter", 21, 3, { v: 1 });
+  // кабіна машиніста: пульт уздовж лобового вікна
+  b.add("tcontrol", 1, 3);
+  // салон: ряди крісел обабіч проходу, біля середини — «купе» зі столиками
+  const seat = (x, y, face) => b.add("tseat", x, y, { face });
+  for (const [x0, y0] of [[5, 3], [5, 6]]) {
+    for (let i = 0; i < 14; i++) {
+      const x = x0 + i;
+      if (i === 5 || i === 10) { b.add("ttable", x, y0); continue; }
+      const face = i === 4 || i === 9 ? "right" : "left";
+      seat(x, y0, face); seat(x, y0 + 1, face);
+    }
+  }
+  // тамбур: титан і провідниця
+  b.add("ttitan", 20, 3);
+  // вікна: зверху — над кожним рядом крісел
+  const wins = [];
+  for (let x = 5; x < 19; x++) if (x !== 10 && x !== 15) wins.push({ x: x * TILE + 2, y: 12, w: 12, h: 22 });
+  wins.push({ x: 1 * TILE + 2, y: 10, w: 44, h: 26 }); // лобове вікно кабіни
   return b.build({
     name: "Потяг до " + (from === "amela" ? "Northland" : "Amela"),
-    interior: "train", train: { from }, trainView: true,
-    wallColor: "#e6d6b8", wallWindows: wins,
+    interior: "train", train: { from, wins },
+    wallColor: "#e3e7ee",
     spawn: { x: dx * TILE + 8, y: (H - 2) * TILE + 8 },
     npcSpawns: [
-      { kind: "person", x: 20 * TILE + 8, y: 5 * TILE + 8, look: NPC_LOOKS.conductor, name: "Провідниця Галина", static: true, talk: "conductor" },
-      { kind: "person", x: 2 * TILE + 8, y: 5 * TILE + 8, look: NPC_LOOKS.driver, name: "Машиніст Тарас", static: true, talk: "driver" },
+      { kind: "person", x: 21 * TILE + 8, y: 4 * TILE + 10, look: NPC_LOOKS.conductor, name: "Провідниця Галина", static: true, talk: "conductor" },
+      { kind: "person", x: 2 * TILE + 8, y: 5 * TILE + 4, look: NPC_LOOKS.driver, name: "Машиніст Тарас", static: true, talk: "driver" },
     ],
   });
 }

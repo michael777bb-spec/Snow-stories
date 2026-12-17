@@ -655,6 +655,48 @@ export class Game {
     }
   }
 
+  // стіни вагона: вікна з краєвидом з обох боків, полиці з багажем, табло, туалет
+  drawTrainWalls(v, X, Y, t, hour) {
+    const map = this.map, W = map.w * TILE, by = (map.h - 1) * TILE;
+    const e = this.trainElapsed(), view = 100000 - this.trainDist(e);
+    const r = (x, y, w, h, c) => { v.fillStyle = c; v.fillRect(X(x), Y(y), w, h); };
+    // верхня стіна: світлі панелі й синя смуга з жовтою лінією внизу
+    r(16, 0, W - 32, 48, "#e3e7ee"); r(16, 0, W - 32, 3, "#c4cbd6");
+    for (let x = 16; x < W - 16; x += 32) r(x, 3, 1, 37, "#d0d6e0");
+    r(16, 40, W - 32, 8, "#2c4a9a"); r(16, 41, W - 32, 1, "#f0c544");
+    // вікна з краєвидом
+    for (const w of map.train.wins) {
+      r(w.x - 2, w.y - 2, w.w + 4, w.h + 4, "#8a92a0");
+      drawPanorama(v, X(w.x), Y(w.y), w.w, w.h, { t, hour, scroll: view + w.x, lift: 0.55, noSun: true });
+      r(w.x, w.y, 1, 1, "#8a92a0"); r(w.x + w.w - 1, w.y, 1, 1, "#8a92a0"); r(w.x, w.y + w.h - 1, 1, 1, "#8a92a0"); r(w.x + w.w - 1, w.y + w.h - 1, 1, 1, "#8a92a0");
+      v.fillStyle = "rgba(255,255,255,0.22)"; v.fillRect(X(w.x + 2), Y(w.y + 2), 1, w.h - 6);
+      // деякі шторки-ролети опущені наполовину
+      if ((w.x >> 4) % 3 === 1) { r(w.x, w.y, w.w, 7, "#c9d1dc"); r(w.x, w.y + 6, w.w, 1, "#8a92a0"); }
+    }
+    // полиця для багажу над кріслами
+    r(5 * 16, 35, 14 * 16, 2, "#a0a8b4"); r(5 * 16, 37, 14 * 16, 1, "#6e7684");
+    for (let x = 5 * 16; x <= 19 * 16; x += 32) r(x, 35, 1, 7, "#6e7684");
+    const bags = [[5.3, 9, 5, "#d63c3c"], [6.6, 7, 4, "#3a3d48"], [8.2, 11, 6, "#4caf6a"], [11.4, 8, 5, "#e0793a"], [13.1, 10, 4, "#7b4fcf"], [16.2, 12, 6, "#3d7fd9"], [17.7, 7, 5, "#c9a27a"]];
+    for (const [bx, bw, bh, c] of bags) { r(bx * 16, 35 - bh, bw, bh, c); r(bx * 16, 35 - bh, bw, 1, "rgba(255,255,255,0.35)"); r(bx * 16 + 2, 34 - bh, bw - 4, 1, "#3a3d48"); }
+    // табло над дверима в тамбур
+    r(19 * 16 - 26, 3, 68, 9, "#1b1d26"); r(19 * 16 - 25, 4, 66, 7, "#0b0c10");
+    // двері туалету й вогнегасник у тамбурі
+    r(22 * 16 + 1, 14, 13, 34, "#b8c0cc"); r(22 * 16 + 2, 15, 11, 32, "#c9d1dc"); r(22 * 16 + 11, 30, 1, 4, "#5a5f6a");
+    r(22 * 16 + 5, 18, 5, 5, "#2c4a9a"); r(22 * 16 + 6, 19, 1, 3, "#ffffff"); r(22 * 16 + 8, 19, 1, 3, "#ffffff");
+    r(20 * 16 + 11, 22, 3, 8, "#d63c3c"); r(20 * 16 + 11, 21, 3, 1, "#3a3d48");
+    // нижня стіна — інший бік вагона, теж із вікнами
+    r(16, by, W - 32, 16, "#cfd5df"); r(16, by, W - 32, 3, "#2c4a9a"); r(16, by + 1, W - 32, 1, "#f0c544");
+    for (let x = 5; x < 19; x++) {
+      if (x === 10 || x === 15) continue;
+      const wx = x * 16 + 2;
+      r(wx - 1, by + 4, 14, 11, "#8a92a0");
+      drawPanorama(v, X(wx), Y(by + 5), 12, 9, { t, hour, scroll: view * 1.3 + 40000 + wx, lift: 1, noSun: true });
+    }
+    // вихідні двері
+    const dx = 21 * 16;
+    r(dx, by, 16, 16, "#9aa1ad"); r(dx + 1, by + 1, 14, 15, "#b8c0cc"); r(dx + 4, by + 3, 8, 6, "#5f86c0"); r(dx, by, 1, 16, "#f0c544"); r(dx + 15, by, 1, 16, "#f0c544");
+  }
+
   showTimetable() {
     const rail = this.map.rail;
     const st = trainState(worldNow() / 1000, rail.stopX);
@@ -1953,21 +1995,13 @@ export class Game {
     const sw = Math.min(mw - sx, vw - (sx - this.camX)), sh = Math.min(mh - sy, vh - (sy - this.camY));
     if (sw > 0 && sh > 0) v.drawImage(map.ground, sx, sy, sw, sh, sx - this.camX, sy - this.camY, sw, sh);
 
+    // стіни вагона з вікнами
+    if (map.train) this.drawTrainWalls(v, X, Y, t, hour);
     // окна в интерьере
     if (map.wallWindows) {
       const sky = skyColors(hour);
-      const view = map.trainView ? 100000 - this.trainDist(this.trainElapsed()) : 0;
       for (const w of map.wallWindows) {
         v.fillStyle = "#f2ead8"; v.fillRect(X(w.x - 2), Y(w.y - 2), w.w + 4, w.h + 4);
-        if (map.trainView) {
-          // краєвид за вікном потяга: ліси й гори пропливають повз
-          v.fillStyle = "#5a3a24"; v.fillRect(X(w.x - 3), Y(w.y - 3), w.w + 6, w.h + 6);
-          drawPanorama(v, X(w.x), Y(w.y), w.w, w.h, { t, hour, scroll: view + w.x, lift: 0.55, noSun: true });
-          v.fillStyle = "rgba(255,255,255,0.18)"; v.fillRect(X(w.x + 3), Y(w.y + 2), 2, w.h - 6);
-          v.fillStyle = "#8a1f2d"; v.fillRect(X(w.x - 4), Y(w.y - 4), 4, w.h + 10); v.fillRect(X(w.x + w.w), Y(w.y - 4), 4, w.h + 10);
-          v.fillStyle = "#c9a27a"; v.fillRect(X(w.x - 4), Y(w.y + w.h + 2), w.w + 8, 3);
-          continue;
-        }
         const g = v.createLinearGradient(0, Y(w.y), 0, Y(w.y + w.h));
         g.addColorStop(0, sky.top); g.addColorStop(1, sky.bot);
         v.fillStyle = g; v.fillRect(X(w.x), Y(w.y), w.w, w.h);
@@ -2435,7 +2469,9 @@ export class Game {
       }
     }
     if (map.track && this.sceneId === "out") lights.push({ x: map.track.x, y: this.monorailPos() + 20, r: 40, c: "255,220,150", night: true });
-    if (interior && map.interior !== "house" && map.interior !== "kota") {
+    if (map.interior === "train") {
+      for (let x = 2.5 * TILE; x < map.w * TILE; x += 4 * TILE) lights.push({ x, y: 5 * TILE, r: 62, c: "235,242,255" });
+    } else if (interior && map.interior !== "house" && map.interior !== "kota") {
       const cw = map.w * TILE;
       for (const fx of [0.3, 0.7]) lights.push({ x: cw * fx, y: 4.5 * TILE, r: 90, c: "255,226,170" });
     }
@@ -2709,6 +2745,15 @@ export class Game {
       if (!n.name) continue;
       const top = this.nameplate(ctx, SX(n.x), SY(n.y - 30), n.name, { npc: true });
       if (n.say && this.time < n.say.until) this.bubble(ctx, n.say.text, SX(n.x), top, fs, false);
+    }
+    // табло у вагоні: напрямок, швидкість, час до прибуття
+    if (this.map.train) {
+      const e = this.trainElapsed(), dest = this.map.train.from === "amela" ? "NORTHLAND" : "AMELA";
+      const sp = e > 0 && e < TRAIN.ride ? Math.round((this.trainDist(e + 0.5) - this.trainDist(e)) * 1.1) : 0;
+      const left = Math.max(0, Math.ceil(e < 0 ? -e : TRAIN.ride - e));
+      const mm = String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
+      const msgs = [`→ ${dest}`, e < 0 ? `ВІДПР. ${mm}` : `${sp} КМ/ГОД`, e < 0 ? "ЛАСКАВО ПРОСИМО" : `ПРИБ. ${mm}`];
+      this.text(ctx, msgs[Math.floor(this.time / 2.5) % msgs.length], SX(19 * 16 + 8), SY(10.5), fs * 0.7, "#ffae3c", "center", "rgba(0,0,0,0)");
     }
     // имена, профессии и пузыри (свою табличку рисуем последней — поверх)
     for (const { pl, name, self, look, role } of people.slice().reverse()) {
