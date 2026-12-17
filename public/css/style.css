@@ -532,8 +532,9 @@ input:focus { border-color: var(--ice); box-shadow: inset 3px 3px 0 #02030a, 0 0
 .touch { position: absolute; inset: 0; pointer-events: none !important; }
 .touch > * { pointer-events: auto; }
 .joy-zone { position: absolute; left: 0; bottom: 0; width: 46%; height: 62%; touch-action: none; }
-body.building .joy-zone { width: 40%; height: 46%; bottom: calc(var(--bb-h, 140px) + 22px); }
-body.building .joy:not(.active) { top: calc(100% - var(--bb-h, 140px) - 96px) !important; left: 110px !important; }
+/* у режимі облаштування джойстик закріплений над панеллю й ловить дотики лише в своєму колі */
+body.building .joy-zone { width: 136px; height: 136px; left: calc(12px + var(--safe-l)); bottom: calc(var(--bb-h, 140px) + 18px); border-radius: 50%; }
+body.building .joy { left: calc(80px + var(--safe-l)) !important; top: calc(100% - var(--bb-h, 140px) - 86px) !important; opacity: .85; }
 .joy {
   position: absolute; left: 110px; top: calc(100% - 140px); width: 130px; height: 130px; margin: -65px 0 0 -65px; border-radius: 50%; pointer-events: none !important;
   background: radial-gradient(circle, rgba(159,220,255,.10) 0 55%, rgba(159,220,255,.22) 56% 60%, rgba(7,11,34,.35) 61%);
@@ -771,3 +772,35 @@ body.building .joy:not(.active) { top: calc(100% - var(--bb-h, 140px) - 96px) !i
 .pet-btn { flex-direction: column; padding: 12px 6px; font-size: 8px; }
 .pet-btn img.pi { width: 28px; height: 28px; }
 .bag-detail .btn span { white-space: nowrap; }
+
+/* дії з меблями в режимі облаштування */
+.build-act { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; padding: 6px 8px; background: rgba(7,11,34,.6); border: 2px solid var(--edge); }
+.build-act .act-name { color: var(--gold); font-size: 9px; margin-right: 4px; }
+.build-act .btn { gap: 5px; }
+.build-act .btn img.pi { width: 14px; height: 14px; }
+.fswatches { display: flex; flex-wrap: wrap; gap: 3px; }
+.fswatches .sw { width: 20px; height: 18px; }
+@media (max-height: 520px) {
+  .build-bar { padding: 6px 8px; }
+  .build-head { margin-bottom: 4px; gap: 6px; }
+  .build-head .hint { display: none; }
+  .build-tabs .tab { padding: 4px 6px; font-size: 7px; }
+  .build-act { margin-bottom: 4px; padding: 4px 6px; gap: 4px; }
+  .build-item { flex: 0 0 64px; padding: 3px; }
+  .build-item img.icon { width: 30px; height: 30px; }
+  .fswatches .sw { width: 16px; height: 14px; }
+}
+@media (max-height: 520px) {
+  .build-act { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .build-act::-webkit-scrollbar { display: none; }
+  .build-act > * { flex-shrink: 0; }
+  .build-act .btn.small { padding: 4px 6px 5px; font-size: 7px; }
+  .fswatches { flex-wrap: nowrap; }
+  .build-list { padding-bottom: 2px; gap: 4px; }
+  .build-item { flex: 0 0 48px; gap: 1px; }
+  .build-item span { display: none; }
+  .build-item img.icon { width: 28px; height: 28px; }
+  .build-tabs .tab { padding: 3px 5px; }
+  .build-head .btn.small { padding: 4px 6px 5px; font-size: 7px; }
+  .build-head > img.pi { display: none; }
+}

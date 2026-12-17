@@ -2,7 +2,7 @@
 import { TILE, clamp, lerp, smooth, makeCanvas, gameHour, nightness, duskness, dist, setServerTime, mix, g as gw, PAL } from "./util.js";
 import { iconCanvas, drawPaperMap } from "./icons.js";
 import { getCharSprite, CAX, CAY, drawHeld, ITEMS, itemIcon } from "./sprites.js";
-import { T, OBJ, FURN, isSolid, tileAt, makeObject, prepareObject, renderGround, chairFace, liftChair, furnIcon } from "./world.js";
+import { T, OBJ, FURN, isSolid, tileAt, makeObject, prepareObject, renderGround, seatFace, furnDims, liftChair, furnIcon } from "./world.js";
 import { buildMap, buildInterior, MAP_INFO } from "./maps.js";
 import { drawPanorama, skyColors } from "./panorama.js";
 import { animalSprite } from "./animals.js";
@@ -84,6 +84,7 @@ export class Game {
     this.paperMap = outdoor?._paper || drawPaperMap(this.outdoor);
     this.outdoor._paper = this.paperMap;
     this.touchRun = false;
+    this.touchUI = "ontouchstart" in window || navigator.maxTouchPoints > 0;
     // хаскі-улюбленець
     this.pet = null;
     const pp = this.profile.pet;
@@ -144,7 +145,9 @@ export class Game {
       }
       if (!this.keys.has(k) && (k === "e" || k === "у")) this.onInteractKey();
       if (!this.keys.has(k) && (k === "f" || k === "а")) this.throwSnowball();
-      if (k === "r" || k === "к") { if (this.build) this.cycleVariant(); }
+      if (k === "r" || k === "к") { if (this.build) this.rotateBuild(); }
+      if (k === "c" || k === "с") { if (this.build) this.cycleVariant(); }
+      if ((k === "delete" || k === "backspace") && this.build) this.returnTarget();
       this.keys.add(k);
     };
     this._ku = (e) => this.keys.delete(e.key.toLowerCase());
@@ -439,12 +442,13 @@ export class Game {
     const back = this.blocked(p.x, p.y) ? { x: p.x, y: p.y + 12 } : { x: p.x, y: p.y };
     let sx = o.px + o.fw * 8;
     if (o.fw > 1) sx = clamp(p.x, o.px + 8, o.px + o.fw * 16 - 8);
-    const face = o.type === "f_chair" ? chairFace(o.v) : o.face || "down";
+    const face = seatFace(o);
     p.sit = { o, back, face };
     sfx("sit");
     p.x = sx;
+    if (o.fh > 1) { p.y = clamp(back.y, o.py + 14, o.py + o.fh * 16 - 4); p.dir = { down: 0, left: 1, up: 3, right: 2 }[face]; p.vx = p.vy = 0; p.moving = false; return; }
     p.y = face === "up" ? o.py + o.fh * 16 - 7 : face === "down" ? o.py + o.fh * 16 - 3 : o.py + o.fh * 16 - 4;
-    p.dir = { down: 0, left: 1, right: 2, up: 3 }[face];
+    p.dir = { down: 0, left: 1, right: 2, up: 3 }[face] ?? 0;
     p.vx = p.vy = 0; p.moving = false;
   }
 
@@ -867,7 +871,7 @@ export class Game {
     const h = this.houses.get(hid);
     const layout = this.isMine(h) ? this.profile.layout : h?.layout || [];
     this.applyInterior(map, this.isMine(h) ? this.profile.houseColor : h?.color);
-    map.furn = layout.filter((it) => FURN[it.t]).map((it) => makeObject("f_" + it.t, it.x, it.y, { v: it.v || 0 }));
+    map.furn = layout.filter((it) => FURN[it.t]).map((it) => makeObject("f_" + it.t, it.x, it.y, { v: it.v || 0, r: it.r }));
     map.dyn = new Uint8Array(map.w * map.h);
     for (const o of map.furn) {
       if (OBJ[o.type].nosolid) continue;
@@ -887,7 +891,7 @@ export class Game {
 
   toggleBuild(on = !this.build) {
     if (on && !this.canBuild()) { this.ui.toast("Облаштовувати можна лише свій будинок"); return; }
-    this.build = on ? { sel: null, v: 0 } : null;
+    this.build = on ? { sel: null, v: 0, r: 0, preview: null, target: null } : null;
     this.ui.showBuild(!!this.build, this);
   }
 
@@ -896,76 +900,169 @@ export class Game {
     return { tx: Math.floor(wx / TILE), ty: Math.floor(wy / TILE) };
   }
 
-  placementOk(t, x, y) {
+  placementOk(t, x, y, r = 0, ignore = -1) {
     const f = FURN[t];
     const map = this.map;
+    const [w, h] = furnDims(t, r);
     const [ax, ay, aw, ah] = map.floorArea;
     if (f.wall) {
-      if (y !== 1 || x < 1 || x + f.w > map.w - 1) return false;
-    } else if (x < ax || y < ay || x + f.w > ax + aw || y + f.h > ay + ah) return false;
+      if (y !== 1 || x < 1 || x + w > map.w - 1) return false;
+    } else if (x < ax || y < ay || x + w > ax + aw || y + h > ay + ah) return false;
     const spawnTx = Math.floor(map.spawn.x / TILE), spawnTy = Math.floor(map.spawn.y / TILE);
     const ptx = Math.floor(this.player.x / TILE), pty = Math.floor(this.player.y / TILE);
-    for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) {
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const X = x + i, Y = y + j;
       if (!f.flat && ((X === spawnTx && Y === spawnTy) || (X === ptx && Y === pty))) return false;
     }
-    for (const it of this.profile.layout) {
-      const g = FURN[it.t];
+    for (let k = 0; k < this.profile.layout.length; k++) {
+      if (k === ignore) continue;
+      const it = this.profile.layout[k], g = FURN[it.t];
       if (!g || !!g.flat !== !!f.flat || !!g.wall !== !!f.wall) continue;
-      if (x < it.x + g.w && x + f.w > it.x && y < it.y + g.h && y + f.h > it.y) return false;
+      const [gw2, gh2] = furnDims(it.t, it.r);
+      if (x < it.x + gw2 && x + w > it.x && y < it.y + gh2 && y + h > it.y) return false;
     }
     return true;
   }
 
   itemAt(tx, ty) {
     const L = this.profile.layout;
-    for (let i = L.length - 1; i >= 0; i--) {
-      const it = L[i], g = FURN[it.t];
-      if (g && !g.flat && tx >= it.x && tx < it.x + g.w && ty >= it.y && ty < it.y + g.h) return i;
-    }
-    for (let i = L.length - 1; i >= 0; i--) {
-      const it = L[i], g = FURN[it.t];
-      if (g && tx >= it.x && tx < it.x + g.w && ty >= it.y && ty < it.y + g.h) return i;
-    }
+    const hit = (it) => { const [w, h] = furnDims(it.t, it.r); return tx >= it.x && tx < it.x + w && ty >= it.y && ty < it.y + h; };
+    for (let i = L.length - 1; i >= 0; i--) if (FURN[L[i].t] && !FURN[L[i].t].flat && hit(L[i])) return i;
+    for (let i = L.length - 1; i >= 0; i--) if (FURN[L[i].t] && hit(L[i])) return i;
     return -1;
   }
 
+  // клік / дотик у режимі облаштування
   buildClick(remove) {
     const b = this.build;
     const { tx, ty } = this.buildTile();
     const idx = this.itemAt(tx, ty);
-    if (remove || (!b.sel && idx >= 0)) {
-      if (idx < 0) return;
-      const it = this.profile.layout.splice(idx, 1)[0];
-      furnAdd(this.profile, it.t, 1);
-      if (!remove) { b.sel = it.t; b.v = it.v || 0; }
-      this.layoutChanged();
+    if (remove) { if (idx >= 0) { b.target = idx; this.returnTarget(); } return; }
+    // клік по поставленій речі — вибираємо її (річ у руках відкладаємо)
+    if (b.sel && idx >= 0 && !(b.preview && b.preview.tx === tx && b.preview.ty === ty) && !this.placementOk(b.sel, tx, FURN[b.sel].wall ? 1 : ty, b.r)) {
+      b.sel = null; b.preview = null; b.target = idx;
+      this.ui.showBuild(true, this);
       return;
     }
-    if (!b.sel) return;
-    const f = FURN[b.sel];
-    const x = f.wall ? tx : tx, y = f.wall ? 1 : ty;
-    if ((this.profile.furn[b.sel] || 0) <= 0) { this.ui.toast("Немає в рюкзаку — купіть у каталозі"); return; }
-    if (!this.placementOk(b.sel, x, y)) { this.ui.toast("Сюди не поставити"); sfx("error"); return; }
-    if (this.profile.layout.length >= 60) { this.ui.toast("Забагато меблів"); return; }
-    this.profile.layout.push({ t: b.sel, x, y, v: b.v % (f.v || 1) });
+    if (b.sel) {
+      const f = FURN[b.sel];
+      const y = f.wall ? 1 : ty;
+      // на телефоні спершу показуємо, де й як стане річ
+      if (this.touchUI && !(b.preview && b.preview.tx === tx && b.preview.ty === y)) { b.preview = { tx, ty: y }; this.ui.showBuild(true, this); return; }
+      this.placeSel(tx, y);
+      return;
+    }
+    b.target = idx >= 0 ? idx : null;
+    this.ui.showBuild(true, this);
+  }
+
+  placeSel(x, y) {
+    const b = this.build, f = FURN[b.sel];
+    if ((this.profile.furn[b.sel] || 0) <= 0) { this.ui.toast("Немає в рюкзаку — купіть у каталозі"); return false; }
+    if (!this.placementOk(b.sel, x, y, b.r)) { this.ui.toast("Сюди не поставити"); sfx("error"); return false; }
+    if (this.profile.layout.length >= 60) { this.ui.toast("Забагато меблів"); return false; }
+    this.profile.layout.push({ t: b.sel, x, y, v: b.v % (f.v || 1), r: f.wall ? 0 : b.r });
     sfx("place");
     furnAdd(this.profile, b.sel, -1);
+    b.preview = null;
     if ((this.profile.furn[b.sel] || 0) <= 0) b.sel = null;
+    this.layoutChanged();
+    return true;
+  }
+
+  confirmPreview() {
+    const b = this.build;
+    if (b?.sel && b.preview) this.placeSel(b.preview.tx, b.preview.ty);
+  }
+
+  // повернути річ у руках або вибрану
+  rotateBuild() {
+    const b = this.build;
+    if (b.sel) {
+      if (FURN[b.sel].wall) return;
+      b.r = (b.r + 1) % 4;
+      this.ui.showBuild(true, this);
+      return;
+    }
+    const idx = b.target ?? this.itemAt(this.buildTile().tx, this.buildTile().ty);
+    if (idx == null || idx < 0) return;
+    const it = this.profile.layout[idx];
+    if (FURN[it.t].wall) return;
+    const nr = ((it.r || 0) + 1) % 4;
+    if (!this.placementOk(it.t, it.x, it.y, nr, idx)) { this.ui.toast("Так не поміститься — посуньте річ"); sfx("error"); return; }
+    it.r = nr;
+    b.target = idx;
+    sfx("place");
+    this.layoutChanged();
+  }
+
+  // змінити колір речі в руках або вибраної
+  setVariant(v) {
+    const b = this.build;
+    if (b.sel) { b.v = v; this.ui.showBuild(true, this); return; }
+    const it = this.profile.layout[b.target];
+    if (!it) return;
+    it.v = v;
     this.layoutChanged();
   }
 
   cycleVariant() {
     const b = this.build;
-    const { tx, ty } = this.buildTile();
-    const idx = this.itemAt(tx, ty);
-    if (idx >= 0) {
-      const it = this.profile.layout[idx];
-      it.v = ((it.v || 0) + 1) % (FURN[it.t].v || 1);
-      this.layoutChanged();
-    } else if (b.sel) {
-      b.v = (b.v + 1) % (FURN[b.sel].v || 1);
-    }
+    if (b.sel) { this.setVariant((b.v + 1) % (FURN[b.sel].v || 1)); return; }
+    const idx = b.target ?? this.itemAt(this.buildTile().tx, this.buildTile().ty);
+    if (idx == null || idx < 0) return;
+    b.target = idx;
+    const it = this.profile.layout[idx];
+    this.setVariant(((it.v || 0) + 1) % (FURN[it.t].v || 1));
+  }
+
+  // взяти вибрану річ у руки, щоб переставити
+  moveTarget() {
+    const b = this.build, it = this.profile.layout[b.target];
+    if (!it) return;
+    this.profile.layout.splice(b.target, 1);
+    furnAdd(this.profile, it.t, 1);
+    b.sel = it.t; b.v = it.v || 0; b.r = it.r || 0; b.target = null;
+    b.preview = this.touchUI ? { tx: it.x, ty: it.y } : null;
+    this.layoutChanged();
+  }
+
+  returnTarget() {
+    const b = this.build, it = this.profile.layout[b.target];
+    if (!it) return;
+    this.profile.layout.splice(b.target, 1);
+    furnAdd(this.profile, it.t, 1);
+    b.target = null;
+    sfx("place");
+    this.ui.toast(`${FURN[it.t].name} — у рюкзаку`);
+    this.layoutChanged();
+  }
+
+  sellPrice(t) { return Math.max(1, Math.floor((FURN[t]?.price || 0) / 2)); }
+
+  sellTarget() {
+    const b = this.build, it = this.profile.layout[b.target];
+    if (!it) return;
+    this.profile.layout.splice(b.target, 1);
+    b.target = null;
+    this.earn(this.sellPrice(it.t), "продано: " + FURN[it.t].name);
+    this.layoutChanged();
+  }
+
+  // продати одну таку річ з рюкзака
+  sellFromBag(t) {
+    if ((this.profile.furn[t] || 0) <= 0) return false;
+    furnAdd(this.profile, t, -1);
+    this.earn(this.sellPrice(t), "продано: " + FURN[t].name);
+    if (this.build && this.build.sel === t && !(this.profile.furn[t] > 0)) { this.build.sel = null; this.build.preview = null; }
+    return true;
+  }
+
+  cancelBuildSel() {
+    const b = this.build;
+    if (!b) return;
+    b.sel = null; b.preview = null; b.target = null;
+    this.ui.showBuild(true, this);
   }
 
   layoutChanged() {
@@ -1569,7 +1666,9 @@ export class Game {
     let cx = p.x - vw / 2, cy = p.y - 12 - vh / 2;
     cx = mw <= vw ? (mw - vw) / 2 : clamp(cx, 0, mw - vw);
     const top = map.backdrop ? -56 : 0;
-    cy = mh <= vh ? (mh - vh) / 2 : clamp(cy, top, mh - vh);
+    const inset = this.build ? ((this.viewInsetBottom || 0) * this.dpr) / this.zoom : 0;
+    cy += inset / 2;
+    cy = mh <= vh - inset ? (mh - vh) / 2 + inset / 2 : clamp(cy, top, mh - vh + inset);
     this.camX = Math.round(cx); this.camY = Math.round(cy);
     const X = (x) => Math.round(x - this.camX), Y = (y) => Math.round(y - this.camY);
 
@@ -1962,31 +2061,59 @@ export class Game {
 
   drawBuildGhost(v, X, Y) {
     const b = this.build;
-    const { tx, ty } = this.buildTile();
     const map = this.map;
     const [ax, ay, aw, ah] = map.floorArea;
     v.strokeStyle = "rgba(255,255,255,0.18)";
     v.lineWidth = 1;
     for (let x = ax; x <= ax + aw; x++) { v.beginPath(); v.moveTo(X(x * TILE) + 0.5, Y(ay * TILE)); v.lineTo(X(x * TILE) + 0.5, Y((ay + ah) * TILE)); v.stroke(); }
     for (let y = ay; y <= ay + ah; y++) { v.beginPath(); v.moveTo(X(ax * TILE), Y(y * TILE) + 0.5); v.lineTo(X((ax + aw) * TILE), Y(y * TILE) + 0.5); v.stroke(); }
-    if (!this.mouse.active) return;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 6);
+    // стрілка «куди дивиться» річ
+    const arrow = (x, y, w, h, r) => {
+      const cx = X(x * TILE + w * 8), cy = Y(y * TILE + h * 8);
+      const d = [[0, 1], [-1, 0], [0, -1], [1, 0]][r & 3];
+      const ex = cx + d[0] * (w * 8 + 6), ey = cy + d[1] * (h * 8 + 6);
+      v.fillStyle = "#1b1f2e"; v.strokeStyle = "#1b1f2e";
+      const tri = (s0, col) => {
+        v.fillStyle = col;
+        v.beginPath();
+        v.moveTo(ex + d[0] * s0, ey + d[1] * s0);
+        v.lineTo(ex - d[1] * s0 - d[0] * s0 * 0.4, ey + d[0] * s0 - d[1] * s0 * 0.4);
+        v.lineTo(ex + d[1] * s0 - d[0] * s0 * 0.4, ey - d[0] * s0 - d[1] * s0 * 0.4);
+        v.closePath(); v.fill();
+      };
+      tri(6, "#1b1f2e"); tri(4, `rgba(255,214,90,${0.7 + 0.3 * pulse})`);
+    };
+    // вибрана поставлена річ
+    if (b.target != null && this.profile.layout[b.target]) {
+      const it = this.profile.layout[b.target], [w, h] = furnDims(it.t, it.r);
+      v.strokeStyle = `rgba(255,214,90,${0.6 + 0.4 * pulse})`; v.lineWidth = 2;
+      v.strokeRect(X(it.x * TILE) + 1, Y(it.y * TILE) + 1, w * TILE - 2, h * TILE - 2);
+      v.lineWidth = 1;
+      if (!FURN[it.t].wall) arrow(it.x, it.y, w, h, it.r || 0);
+    }
+    const pos = b.preview || (this.mouse.active ? (({ tx, ty }) => ({ tx, ty: b.sel && FURN[b.sel].wall ? 1 : ty }))(this.buildTile()) : null);
+    if (!pos) return;
     if (b.sel) {
       const f = FURN[b.sel];
-      const y = f.wall ? 1 : ty;
-      const ok = this.placementOk(b.sel, tx, y);
-      const o = makeObject("f_" + b.sel, tx, y, { v: b.v % (f.v || 1) });
-      v.globalAlpha = 0.7;
+      const [w, h] = furnDims(b.sel, b.r);
+      const ok = this.placementOk(b.sel, pos.tx, pos.ty, b.r);
+      const o = makeObject("f_" + b.sel, pos.tx, pos.ty, { v: b.v % (f.v || 1), r: f.wall ? 0 : b.r });
+      v.fillStyle = ok ? "rgba(80,255,140,0.28)" : "rgba(255,60,60,0.32)";
+      v.fillRect(X(pos.tx * TILE), Y(pos.ty * TILE), w * TILE, h * TILE);
+      v.globalAlpha = 0.78;
       v.drawImage(o.sprite, X(o.sx), Y(o.sy));
       v.globalAlpha = 1;
-      v.fillStyle = ok ? "rgba(80,255,140,0.25)" : "rgba(255,60,60,0.3)";
-      v.fillRect(X(tx * TILE), Y(y * TILE), f.w * TILE, f.h * TILE);
-    } else {
-      const idx = this.itemAt(tx, ty);
+      v.strokeStyle = ok ? "#5ff0a0" : "#ff6a6a";
+      v.strokeRect(X(pos.tx * TILE) + 0.5, Y(pos.ty * TILE) + 0.5, w * TILE - 1, h * TILE - 1);
+      if (!f.wall) arrow(pos.tx, pos.ty, w, h, b.r);
+    } else if (b.target == null) {
+      const idx = this.itemAt(pos.tx, pos.ty);
       v.strokeStyle = idx >= 0 ? "#f0c544" : "rgba(255,255,255,0.5)";
       if (idx >= 0) {
-        const it = this.profile.layout[idx], f = FURN[it.t];
-        v.strokeRect(X(it.x * TILE) + 0.5, Y(it.y * TILE) + 0.5, f.w * TILE - 1, f.h * TILE - 1);
-      } else v.strokeRect(X(tx * TILE) + 0.5, Y(ty * TILE) + 0.5, TILE - 1, TILE - 1);
+        const it = this.profile.layout[idx], [w, h] = furnDims(it.t, it.r);
+        v.strokeRect(X(it.x * TILE) + 0.5, Y(it.y * TILE) + 0.5, w * TILE - 1, h * TILE - 1);
+      } else v.strokeRect(X(pos.tx * TILE) + 0.5, Y(pos.ty * TILE) + 0.5, TILE - 1, TILE - 1);
     }
   }
 

@@ -1,7 +1,7 @@
 // Интерфейс: редактор персонажа, HUD, чат, гаманець, рюкзак, карта, магазины, мини-игры, сенсорное управление
 import { PAL, HATS, COATS, GLASSES, HAIR_STYLES, MAX_PLAYERS, TILE, escapeHtml, clockText, gameHour, nightness, randomLookKeep, makeCanvas, guessGender, g as gw, hash2 } from "./util.js";
 import { getCharSprite, ITEMS, DRINKS, FOODS, GEAR, itemIcon } from "./sprites.js";
-import { FURN, furnIcon, WALLS, HOUSE_ROOFS, HOUSE_INNER, SOUV_SETS } from "./world.js";
+import { FURN, furnIcon, furnSwatch, WALLS, HOUSE_ROOFS, HOUSE_INNER, SOUV_SETS } from "./world.js";
 import { MAP_INFO } from "./maps.js";
 import { saveProfile, addCoins, invAdd, furnAdd, cloud, formatCode, parseCode, fetchCloudProfile, normalizeProfile, flushProfile } from "./profile.js";
 import { ico, iconUrl, iconCanvas } from "./icons.js";
@@ -427,8 +427,14 @@ export class UI {
       if (id !== null) return;
       const t = e.changedTouches[0];
       id = t.identifier;
-      cx = t.clientX; cy = t.clientY;
-      joy.style.left = cx + "px"; joy.style.top = cy + "px";
+      if (document.body.classList.contains("building")) {
+        // закріплений джойстик: центр — середина його кола
+        const r = zone.getBoundingClientRect();
+        cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+      } else {
+        cx = t.clientX; cy = t.clientY;
+        joy.style.left = cx + "px"; joy.style.top = cy + "px";
+      }
       joy.classList.add("active");
       set(cx, cy);
       e.preventDefault();
@@ -828,6 +834,11 @@ export class UI {
           use.onclick = () => { if (it.gear === "photo") this.closeModal(); g.useGear(it.id); if (this.modal) { if (!(p.inv[it.id] > 0)) sel = null; this.modal.refresh(); } };
           det.appendChild(use);
         }
+        if (pocket === "furn" && g) {
+          const sell = el("button", "btn red", `Продати ${coinHtml(g.sellPrice(it.id))}`);
+          sell.onclick = () => { g.sellFromBag(it.id); if (!(p.furn[it.id] > 0)) sel = null; this.modal.refresh(); };
+          det.appendChild(sell);
+        }
         if (g) {
           const give = el("button", "btn", `${ico("hand")}<span>Подарувати</span>`);
           give.onclick = () => this.openGive({ k: pocket === "furn" ? "furn" : "inv", id: it.id, name: it.name, max: it.n, img: it.img });
@@ -1167,9 +1178,17 @@ export class UI {
           if (f.souv !== souv) continue;
           const n = p.furn[id] || 0;
           const card = el("div", "card", `${furnImg(id)}<div><b>${escapeHtml(f.name)}</b><div class="hint">у рюкзаку: ${n}</div></div>`);
+          const btns = el("div", "card-btns");
           const bb = el("button", "btn small green", coinHtml(f.price));
+          bb.title = "Купити";
           bb.onclick = () => buy(f.price, f.name, () => { furnAdd(p, id, 1); this.toast(`${f.name} — у рюкзаку. Поставте у себе вдома (B)`); });
-          card.appendChild(bb);
+          btns.appendChild(bb);
+          if (n > 0 && g) {
+            const sl = el("button", "btn small red", `Продати ${coinHtml(g.sellPrice(id))}`);
+            sl.onclick = () => { g.sellFromBag(id); this.modal.refresh(); };
+            btns.appendChild(sl);
+          }
+          card.appendChild(btns);
           grid.appendChild(card);
         }
       } else {
@@ -1177,9 +1196,17 @@ export class UI {
           if (f.souv) continue;
           const n = p.furn[id] || 0;
           const card = el("div", "card", `${furnImg(id)}<div><b>${escapeHtml(f.name)}</b><div class="hint">у рюкзаку: ${n}</div></div>`);
+          const btns = el("div", "card-btns");
           const bb = el("button", "btn small green", coinHtml(f.price));
+          bb.title = "Купити";
           bb.onclick = () => buy(f.price, f.name, () => { furnAdd(p, id, 1); this.toast(`${f.name} — у рюкзаку. Поставте у себе вдома (B)`); });
-          card.appendChild(bb);
+          btns.appendChild(bb);
+          if (n > 0 && g) {
+            const sl = el("button", "btn small red", `Продати ${coinHtml(g.sellPrice(id))}`);
+            sl.onclick = () => { g.sellFromBag(id); this.modal.refresh(); };
+            btns.appendChild(sl);
+          }
+          card.appendChild(btns);
           grid.appendChild(card);
         }
       }
@@ -1279,18 +1306,12 @@ export class UI {
       tabs.appendChild(t);
     }
     head.appendChild(tabs);
-    head.appendChild(el("span", "hint", tab === "color" ? "Колір бачать усі гравці й він переїде з вами в наступний будинок" : IS_TOUCH ? "Торкніться підлоги — поставити, речі — взяти" : "ЛКМ — поставити/взяти · ПКМ — у рюкзак · R — варіант"));
-    if (tab === "furn") {
-      const rot = el("button", "btn small", "Варіант");
-      rot.title = "Змінити варіант меблів (R)";
-      rot.onclick = () => g.cycleVariant();
-      head.appendChild(rot);
-    }
+    head.appendChild(el("span", "hint", tab === "color" ? "Колір бачать усі гравці й він переїде з вами в наступний будинок" : tab === "people" ? "" : IS_TOUCH ? "Виберіть річ знизу або торкніться поставленої" : "Клік — поставити / вибрати · ПКМ — у рюкзак · R — повернути · C — колір"));
     const done = el("button", "btn small green", "Готово");
     done.onclick = () => g.toggleBuild(false);
     head.appendChild(done);
     bar.appendChild(head);
-    const fitJoy = () => requestAnimationFrame(() => document.body.style.setProperty("--bb-h", bar.offsetHeight + "px"));
+    const fitJoy = () => requestAnimationFrame(() => { document.body.style.setProperty("--bb-h", bar.offsetHeight + "px"); g.viewInsetBottom = bar.offsetHeight + 12; });
     if (tab === "people") {
       const h = g.houses.get(g.myHouse);
       const box = el("div", "house-people");
@@ -1340,31 +1361,60 @@ export class UI {
       fitJoy();
       return;
     }
+    const b = g.build || {};
+    const act = el("div", "build-act");
+    const btn = (label, cls, fn, title) => { const x = el("button", "btn small " + cls, label); if (title) x.title = title; x.onclick = fn; act.appendChild(x); return x; };
+    const swatches = (id, cur) => {
+      const n = FURN[id].v || 1;
+      if (n < 2) return;
+      const box = el("div", "fswatches");
+      for (let i = 0; i < n; i++) {
+        const sw = el("button", "sw" + (i === cur ? " on" : ""));
+        sw.style.setProperty("--c", furnSwatch(id, i));
+        sw.title = "Колір " + (i + 1);
+        sw.onclick = () => g.setVariant(i);
+        box.appendChild(sw);
+      }
+      act.appendChild(box);
+    };
+    const target = b.target != null ? p.layout[b.target] : null;
+    if (target) {
+      const f = FURN[target.t];
+      act.appendChild(el("b", "act-name", escapeHtml(f.name)));
+      if (!f.wall) btn(`${ico("run")}<span>Повернути</span>`, "", () => g.rotateBuild(), "Повернути (R)");
+      swatches(target.t, (target.v || 0) % (f.v || 1));
+      btn("Перемістити", "", () => g.moveTarget());
+      btn("У рюкзак", "", () => g.returnTarget(), "Прибрати в рюкзак (Delete)");
+      btn(`Продати ${coinHtml(g.sellPrice(target.t))}`, "red", () => g.sellTarget());
+      btn("X", "", () => g.cancelBuildSel(), "Зняти вибір");
+    } else if (b.sel) {
+      const f = FURN[b.sel];
+      act.appendChild(el("b", "act-name", escapeHtml(f.name) + " у руках"));
+      if (!f.wall) btn(`${ico("run")}<span>Повернути</span>`, "", () => g.rotateBuild(), "Повернути (R)");
+      swatches(b.sel, b.v % (f.v || 1));
+      if (IS_TOUCH) {
+        if (b.preview) btn("Поставити", "green", () => g.confirmPreview());
+        else act.appendChild(el("span", "hint", "Торкніться підлоги, щоб приміряти"));
+      } else act.appendChild(el("span", "hint", "Клацніть на підлозі, щоб поставити"));
+      btn(`Продати ${coinHtml(g.sellPrice(b.sel))}`, "red", () => { g.sellFromBag(b.sel); this.showBuild(true, g); });
+      btn("Сховати", "", () => g.cancelBuildSel());
+    }
+    if (act.children.length) bar.appendChild(act);
     const list = el("div", "build-list");
     for (const [id, f] of Object.entries(FURN)) {
       const n = p.furn[id] || 0;
-      if (f.souv && !n && g.build?.sel !== id) continue;
+      if (!n && g.build?.sel !== id) continue;
       const it = el("div", "build-item" + (g.build?.sel === id ? " sel" : "") + (n ? "" : " empty"), `${furnImg(id, g.build?.sel === id ? g.build.v % (f.v || 1) : 0)}<span>${escapeHtml(f.name)}</span><small>${n ? "×" + n : "немає"}</small>`);
       it.onclick = () => {
         if (!n) return;
         g.build.sel = g.build.sel === id ? null : id;
-        g.build.v = 0;
+        g.build.v = 0; g.build.r = 0; g.build.preview = null; g.build.target = null;
         this.showBuild(true, g);
       };
-      if (f.souv) { list.appendChild(it); continue; }
-      const plus = el("button", "btn tiny green", "+" + f.price);
-      plus.title = "Купити ще";
-      plus.onclick = (e) => {
-        e.stopPropagation();
-        if (p.coins < f.price) { this.toast("Бракує сніжинок"); return; }
-        addCoins(p, -f.price, f.name);
-        furnAdd(p, id, 1);
-        g.build.sel = id;
-        this.showBuild(true, g);
-      };
-      it.appendChild(plus);
+
       list.appendChild(it);
     }
+    if (!list.children.length) list.appendChild(el("div", "hint", "У рюкзаку немає меблів. Купіть їх у крамниці (вкладки «Меблі» та «Сувеніри»)."));
     bar.appendChild(list);
     fitJoy();
   }

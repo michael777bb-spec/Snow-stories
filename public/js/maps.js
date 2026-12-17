@@ -186,8 +186,8 @@ function buildAurora() {
   shopBuilding(b, "cafe", 3, 18, "Кафе «Сяйво»", { w: 9 });
   b.rect(7, 21, 1, 2, T.PATH);
   b.rect(12, 18, 5, 5, T.WOOD);
-  b.add("f_table", 13, 19, { v: 1 }); b.add("f_chair", 12, 19, { v: 4 }); b.add("f_chair", 15, 19, { v: 2 });
-  b.add("f_table", 13, 21, { v: 0 }); b.add("f_chair", 12, 21, { v: 4 }); b.add("f_chair", 15, 21, { v: 2 });
+  b.add("f_table", 13, 19, { v: 1 }); b.add("f_chair", 12, 19, { v: 0, r: 3 }); b.add("f_chair", 15, 19, { v: 0, r: 1 });
+  b.add("f_table", 13, 21, { v: 0 }); b.add("f_chair", 12, 21, { v: 0, r: 3 }); b.add("f_chair", 15, 21, { v: 0, r: 1 });
   b.add("heater", 16, 18); b.add("heater", 16, 22);
   b.label(14, 17.4, "Тераса");
   let n = 1;
@@ -637,8 +637,8 @@ export function buildInterior(scene, houseInfo) {
     b.add("menuboard", 4, 1);
     b.add("f_fireplace", 13, 3);
     b.add("f_xtree", 1, 3);
-    b.add("f_table", 3, 7, { v: 1 }); b.add("f_chair", 2, 7, { v: 4 }); b.add("f_chair", 5, 7, { v: 2 });
-    b.add("f_table", 9, 7, { v: 1 }); b.add("f_chair", 8, 7, { v: 5 }); b.add("f_chair", 11, 7, { v: 3 });
+    b.add("f_table", 3, 7, { v: 1 }); b.add("f_chair", 2, 7, { v: 0, r: 3 }); b.add("f_chair", 5, 7, { v: 0, r: 1 });
+    b.add("f_table", 9, 7, { v: 1 }); b.add("f_chair", 8, 7, { v: 1, r: 3 }); b.add("f_chair", 11, 7, { v: 1, r: 1 });
     b.add("f_sofa", 12, 5, { v: 0 }); b.add("f_rug", 12, 6, { v: 3 });
     b.add("f_plant", 14, 8); b.add("f_plant", 1, 9 - 1);
     b.interact(5, 5, "shop", "Меню кафе", { shop: "cafe" });

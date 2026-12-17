@@ -613,21 +613,21 @@ function menuBoardSprite() {
 
 // ----- мебель для домов -----
 export const FURN = {
-  bed: { name: "Ліжко", price: 40, w: 1, h: 2, v: 4 },
-  sofa: { name: "Диван", price: 50, w: 2, h: 1, v: 4 },
-  armchair: { name: "Крісло", price: 30, w: 1, h: 1, v: 4 },
-  table: { name: "Стіл", price: 25, w: 2, h: 1, v: 2 },
-  chair: { name: "Стілець", price: 10, w: 1, h: 1, v: 8 },
-  rug: { name: "Килим", price: 20, w: 2, h: 2, flat: true, v: 4 },
+  bed: { name: "Ліжко", price: 40, w: 1, h: 2, v: 12 },
+  sofa: { name: "Диван", price: 50, w: 2, h: 1, v: 12 },
+  armchair: { name: "Крісло", price: 30, w: 1, h: 1, v: 12 },
+  table: { name: "Стіл", price: 25, w: 2, h: 1, v: 5 },
+  chair: { name: "Стілець", price: 10, w: 1, h: 1, v: 5 },
+  rug: { name: "Килим", price: 20, w: 2, h: 2, flat: true, v: 12 },
   fireplace: { name: "Камін", price: 80, w: 2, h: 1, light: true, v: 1 },
   xtree: { name: "Ялинка", price: 60, w: 1, h: 1, light: true, v: 1 },
-  plant: { name: "Фікус", price: 12, w: 1, h: 1, v: 2 },
+  plant: { name: "Фікус", price: 12, w: 1, h: 1, v: 5 },
   shelf: { name: "Книжкова шафа", price: 35, w: 2, h: 1, v: 1 },
-  lamp: { name: "Торшер", price: 18, w: 1, h: 1, light: true, v: 2 },
+  lamp: { name: "Торшер", price: 18, w: 1, h: 1, light: true, v: 6 },
   tv: { name: "Телевізор", price: 70, w: 2, h: 1, v: 1 },
   piano: { name: "Піаніно", price: 120, w: 2, h: 1, v: 1 },
   cat: { name: "Котик у лежанці", price: 45, w: 1, h: 1, v: 3 },
-  gifts: { name: "Подарунки", price: 10, w: 1, h: 1, v: 3 },
+  gifts: { name: "Подарунки", price: 10, w: 1, h: 1, v: 12 },
   globe: { name: "Сніжна куля", price: 15, w: 1, h: 1, v: 1 },
   bear: { name: "Плюшевий ведмедик", price: 20, w: 1, h: 1, v: 2 },
   window: { name: "Вікно з гірляндою", price: 25, w: 2, h: 1, flat: true, wall: true, v: 1, light: true },
@@ -651,18 +651,45 @@ export const FURN = {
 };
 // назви наборів сувенірів
 export const SOUV_SETS = { amela: "Сувеніри Amela", winterfell: "Сувеніри Winterfell", aurora: "Сувеніри Aurora", ski: "Сувеніри лижної траси" };
-// куди дивиться стілець: v = колір + 2 × напрям
-export function chairFace(v) { return ["down", "left", "right", "up"][Math.floor((v || 0) / 2) % 4]; }
-const FCOL = ["#d63c3c", "#3d7fd9", "#4caf6a", "#d25a9c"];
+// поворот меблів r: 0 — до нас (вниз), 1 — ліворуч, 2 — від нас (вгору), 3 — праворуч
+export const ROT_FACE = ["down", "left", "up", "right"];
+// старі стільці зберігали напрям у v (колір + 2 × напрям)
+export function chairFace(v, r) { return r != null ? ROT_FACE[r & 3] : ["down", "left", "right", "up"][Math.floor((v || 0) / 2) % 4]; }
+export function seatFace(o) {
+  if (o.type === "f_chair") return chairFace(o.v, o.r);
+  if (o.type === "f_sofa" || o.type === "f_armchair") return ROT_FACE[(o.r || 0) & 3];
+  return o.face || "down";
+}
+// розмір меблів з урахуванням повороту
+export function furnDims(t, r) {
+  const f = FURN[t];
+  if (!f) return [1, 1];
+  return (r || 0) % 2 && !f.wall ? [f.h, f.w] : [f.w, f.h];
+}
+const FCOL = ["#d63c3c", "#3d7fd9", "#4caf6a", "#d25a9c", "#e0793a", "#f0c544", "#7b4fcf", "#2f8f87", "#8a8f99", "#3a3d48", "#f2ead8", "#8a1f2d"];
+const WOODS = ["#a87446", "#5a3a24", "#c9a27a", "#f2ead8", "#3a3d48"];
+const POTS = ["#c9603c", "#3d7fd9", "#f2f2f2", "#4caf6a", "#d25a9c"];
+const SHADES = ["#f2ead8", "#f0c544", "#e0793a", "#d25a9c", "#7ab0ff", "#9dffc8"];
+// колір-зразок для кнопок вибору кольору
+export function furnSwatch(id, v) {
+  if (id === "table" || id === "chair") return WOODS[v % 5];
+  if (id === "plant") return POTS[v % 5];
+  if (id === "lamp") return SHADES[v % 6];
+  if (id === "cat") return ["#e0793a", "#3a3d48", "#f2f2f2"][v % 3];
+  if (id === "bear") return v ? "#f2ead8" : "#a87446";
+  if (id === "nutcracker") return v ? "#2c4a9a" : "#d63c3c";
+  if (id === "snowboard") return v ? "#5ff0b8" : "#ff8ab8";
+  return FCOL[v % FCOL.length];
+}
 
-function furnSprite(id, v = 0) {
+function furnSprite(id, v = 0, face = null) {
   const f = FURN[id];
   const W = f.w * 16, Hh = f.h * 16;
   const extra = id === "lamp" ? 16 : id === "xtree" ? 16 : id === "shelf" || id === "piano" || id === "fireplace" || id === "nutcracker" || id === "snowboard" ? 12 : id === "chair" ? 8 : 6;
   const [c, ctx] = makeCanvas(W, Hh + extra);
   const p = P(ctx);
   const o = extra;
-  const col = FCOL[v % 4];
+  const col = FCOL[v % FCOL.length];
   switch (id) {
     case "bed":
       p(1, o - 4, 14, 6, "#6e4429"); p(1, o + 2, 14, 28, "#8a5a3b");
@@ -679,13 +706,13 @@ function furnSprite(id, v = 0) {
       p(3, o + 5, 10, 5, shade(col, 0.12)); p(3, o + 13, 2, 2, "#3a2416"); p(11, o + 13, 2, 2, "#3a2416");
       break;
     case "table":
-      p(1, o + 1, 30, 9, v ? "#5a3a24" : "#a87446"); p(1, o + 1, 30, 1, v ? "#7a5234" : "#c9a27a");
+      p(1, o + 1, 30, 9, WOODS[v % 5]); p(1, o + 1, 30, 1, shade(WOODS[v % 5], 0.2));
       p(3, o + 10, 2, 5, "#4a2e1e"); p(27, o + 10, 2, 5, "#4a2e1e");
       p(10, o + 2, 10, 5, "#f2f2f2"); p(22, o - 1, 4, 4, "#f0c544"); p(23, o - 3, 2, 2, "#ff9a3c");
       break;
     case "chair": {
-      const back = v % 2 ? "#5a3a24" : "#a87446", seat = v % 2 ? "#6e4429" : "#c9a27a";
-      const face = chairFace(v);
+      const back = WOODS[v % 5], seat = shade(WOODS[v % 5], 0.18);
+      face = face || chairFace(v);
       if (face === "down") {
         p(3, o - 4, 10, 8, back); p(4, o - 3, 8, 1, shade(back, 0.2));
         p(3, o + 4, 10, 5, seat); p(4, o + 9, 2, 5, "#4a2e1e"); p(10, o + 9, 2, 5, "#4a2e1e");
@@ -787,7 +814,7 @@ function furnSprite(id, v = 0) {
       break;
     }
     case "plant":
-      p(4, o + 5, 8, 9, v ? "#3d7fd9" : "#c9603c"); p(4, o + 5, 8, 2, shade(v ? "#3d7fd9" : "#c9603c", 0.2));
+      p(4, o + 5, 8, 9, POTS[v % 5]); p(4, o + 5, 8, 2, shade(POTS[v % 5], 0.2));
       p(6, o - 4, 4, 10, "#2f8a5e"); p(2, o - 2, 5, 3, "#24704d"); p(9, o - 6, 5, 3, "#24704d"); p(3, o + 2, 4, 2, "#2f8a5e"); p(9, o + 1, 5, 2, "#2f8a5e");
       break;
     case "shelf":
@@ -799,7 +826,7 @@ function furnSprite(id, v = 0) {
       break;
     case "lamp":
       p(7, 6, 2, 18 + o - 16, "#3a3d48"); p(4, o + 12, 8, 2, "#3a3d48");
-      p(3, 0, 10, 8, v ? "#f0c544" : "#f2ead8"); p(4, 1, 8, 1, "#ffffff"); p(3, 7, 10, 1, shade(v ? "#f0c544" : "#f2ead8", -0.2));
+      p(3, 0, 10, 8, SHADES[v % 6]); p(4, 1, 8, 1, "#ffffff"); p(3, 7, 10, 1, shade(SHADES[v % 6], -0.2));
       break;
     case "tv":
       p(1, o + 6, 30, 9, "#6e4429"); p(4, o - 6, 24, 13, "#1b1f2a"); p(6, o - 4, 20, 9, "#3d7fd9"); p(7, o - 3, 6, 2, "#bfe3ff"); p(15, o + 7, 2, 2, "#4caf6a");
@@ -817,7 +844,7 @@ function furnSprite(id, v = 0) {
       break;
     }
     case "gifts": {
-      const c1 = FCOL[v % 4], c2 = FCOL[(v + 1) % 4];
+      const c1 = FCOL[v % FCOL.length], c2 = FCOL[(v + 3) % FCOL.length];
       p(1, o + 3, 8, 9, c1); p(4, o + 3, 2, 9, "#f0c544"); p(1, o + 6, 8, 2, "#f0c544");
       p(8, o + 6, 7, 7, c2); p(11, o + 6, 1, 7, "#f2f2f2"); p(8, o + 9, 7, 1, "#f2f2f2");
       p(5, o - 1, 7, 5, "#4caf6a"); p(8, o - 1, 1, 5, "#d63c3c");
@@ -840,6 +867,71 @@ function furnSprite(id, v = 0) {
       break;
   }
   return outlineCanvas(c);
+}
+
+// ---------- повернуті меблі ----------
+const SYMMETRIC = new Set(["plant", "lamp", "xtree", "gifts", "globe", "candle", "crystal", "rug", "aurorajar", "gingerhouse"]);
+function furnRotSprite(id, v, r) {
+  const f = FURN[id];
+  if (id === "chair" && r == null) return furnSprite(id, v % 2, chairFace(v));
+  r = (r || 0) & 3;
+  if (id === "chair") return r == null ? furnSprite(id, v % 2, chairFace(v)) : furnSprite(id, v, chairFace(v, r));
+  if (!r || f.wall) return furnSprite(id, v);
+  const col = FCOL[v % FCOL.length];
+  const custom = (W, H, o, draw) => { const [c, ctx] = makeCanvas(W, H + o); draw(P(ctx), o); return outlineCanvas(c); };
+  // крісло: ззаду / збоку
+  if (id === "armchair") return custom(16, 16, 6, (p, o) => {
+    if (r === 2) { p(2, o + 1, 12, 4, shade(col, 0.1)); p(0, o, 3, 12, shade(col, -0.25)); p(13, o, 3, 12, shade(col, -0.25)); p(2, o + 4, 12, 9, shade(col, -0.15)); p(3, o + 5, 10, 1, shade(col, 0.05)); p(3, o + 13, 2, 2, "#3a2416"); p(11, o + 13, 2, 2, "#3a2416"); }
+    else { const L = r === 1; p(1, o + 3, 14, 8, col); p(1, o + 3, 14, 2, shade(col, 0.15)); p(L ? 11 : 0, o - 4, 5, 15, shade(col, -0.2)); p(L ? 11 : 0, o - 4, 5, 2, shade(col, 0.05)); p(2, o + 11, 2, 3, "#3a2416"); p(12, o + 11, 2, 3, "#3a2416"); }
+  });
+  // диван
+  if (id === "sofa") {
+    if (r === 2) return custom(32, 16, 6, (p, o) => { p(1, o + 1, 30, 5, shade(col, 0.1)); p(0, o, 4, 13, shade(col, -0.25)); p(28, o, 4, 13, shade(col, -0.25)); p(1, o + 5, 30, 9, shade(col, -0.15)); p(2, o + 6, 28, 1, shade(col, 0.05)); p(3, o + 14, 2, 2, "#3a2416"); p(27, o + 14, 2, 2, "#3a2416"); });
+    const L = r === 1;
+    return custom(16, 32, 6, (p, o) => {
+      p(1, o + 1, 14, 30, col); p(1, o + 1, 14, 2, shade(col, 0.15)); p(2, o + 15, 10, 1, shade(col, -0.3));
+      p(L ? 11 : 0, o - 4, 5, 34, shade(col, -0.2)); p(L ? 11 : 0, o - 4, 5, 2, shade(col, 0.05));
+      p(0, o - 1, 16, 4, shade(col, -0.25)); p(0, o + 27, 16, 4, shade(col, -0.25));
+      p(2, o + 31, 2, 2, "#3a2416"); p(12, o + 31, 2, 2, "#3a2416");
+    });
+  }
+  // ліжко: подушка там, куди «головою»
+  if (id === "bed") {
+    if (r === 2) return custom(16, 32, 6, (p, o) => { p(1, o + 26, 14, 8, "#6e4429"); p(1, o, 14, 28, "#8a5a3b"); p(2, o + 1, 12, 26, "#f2f2f2"); p(3, o + 20, 10, 6, "#ffffff"); p(2, o + 1, 12, 17, col); p(2, o + 1, 12, 2, shade(col, 0.2)); for (let y = o + 5; y < o + 18; y += 4) p(2, y, 12, 1, shade(col, -0.15)); });
+    const L = r === 1;
+    return custom(32, 16, 6, (p, o) => {
+      p(L ? 26 : 0, o - 6, 6, 20, "#6e4429"); p(1, o + 1, 30, 13, "#8a5a3b"); p(2, o + 1, 28, 11, "#f2f2f2");
+      p(L ? 22 : 3, o + 2, 7, 8, "#ffffff"); p(L ? 2 : 11, o + 2, 17, 10, col); p(L ? 2 : 11, o + 2, 17, 1, shade(col, 0.2));
+      for (let x = (L ? 5 : 14); x < (L ? 19 : 28); x += 4) p(x, o + 2, 1, 10, shade(col, -0.15));
+      p(2, o + 14, 2, 2, "#4a2e1e"); p(28, o + 14, 2, 2, "#4a2e1e");
+    });
+  }
+  // стіл
+  if (id === "table" && r % 2) return custom(16, 32, 6, (p, o) => {
+    p(1, o + 1, 14, 26, WOODS[v % 5]); p(1, o + 1, 14, 1, shade(WOODS[v % 5], 0.2));
+    p(2, o + 27, 2, 5, "#4a2e1e"); p(12, o + 27, 2, 5, "#4a2e1e");
+    p(4, o + 5, 7, 9, "#f2f2f2"); p(6, o + 18, 4, 4, "#f0c544"); p(7, o + 16, 2, 2, "#ff9a3c");
+  });
+  const base = furnSprite(id, v);
+  if (r === 2) {
+    if (SYMMETRIC.has(id) || id === "table") return base;
+    // вигляд ззаду: та сама форма, але без деталей
+    const [c, ctx] = makeCanvas(base.width, base.height);
+    ctx.drawImage(base, 0, 0);
+    ctx.globalCompositeOperation = "source-atop";
+    ctx.fillStyle = "rgba(40,26,18,0.55)"; ctx.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
+  if (f.w === f.h) {
+    if (r === 1) return base;
+    const [c, ctx] = makeCanvas(base.width, base.height);
+    ctx.translate(base.width, 0); ctx.scale(-1, 1); ctx.drawImage(base, 0, 0);
+    return c;
+  }
+  // довгі речі збоку: поворот на 90°
+  const [c, ctx] = makeCanvas(base.height, base.width);
+  ctx.translate(c.width / 2, c.height / 2); ctx.rotate(r === 1 ? -Math.PI / 2 : Math.PI / 2); ctx.drawImage(base, -base.width / 2, -base.height / 2);
+  return c;
 }
 
 // ---------- нові об'єкти: Aurora, тераса, підйомник ----------
@@ -1173,7 +1265,7 @@ for (const id of Object.keys(FURN)) {
     nosolid: !!f.flat,
     sit: id === "chair" || id === "sofa" || id === "armchair",
     sleep: id === "bed",
-    spr: (o) => cached("f_" + id + "_" + (o.v || 0), () => furnSprite(id, o.v || 0)),
+    spr: (o) => cached("f_" + id + "_" + (o.v || 0) + "_" + (o.r ?? "n"), () => furnRotSprite(id, o.v || 0, o.r)),
     light: f.light
       ? (o) => [{ x: o.px + f.w * 8, y: o.py + (id === "lamp" ? -10 : id === "fireplace" ? 6 : 0), r: id === "fireplace" ? 64 : 44, c: id === "fireplace" ? "255,150,60" : id === "xtree" ? "255,220,160" : "255,214,140", flicker: id === "fireplace" }]
       : null,
@@ -1181,9 +1273,9 @@ for (const id of Object.keys(FURN)) {
     warm: id === "fireplace",
   };
 }
-export function furnIcon(id, v = 0) {
+export function furnIcon(id, v = 0, r) {
   const f = FURN[id];
-  return OBJ["f_" + id].spr({ v, w: f.w });
+  return OBJ["f_" + id].spr({ v, w: f.w, r });
 }
 
 export function objSprite(o) {
@@ -1235,7 +1327,7 @@ export class MapBuilder {
   add(type, x, y, props = {}) {
     const def = OBJ[type];
     const o = { type, x, y, seed: this.seed++, ...props };
-    const fp = def.fp || [o.w || 1, o.h || 1];
+    const fp = def.furn ? furnDims(def.furn, o.r) : def.fp || [o.w || 1, o.h || 1];
     o.fw = fp[0]; o.fh = fp[1];
     o.px = x * TILE; o.py = y * TILE;
     this.objects.push(o);
@@ -1285,7 +1377,7 @@ export class MapBuilder {
 export function makeObject(type, x, y, props = {}) {
   const def = OBJ[type];
   const o = { type, x, y, seed: x * 7 + y * 13, ...props };
-  const fp = def.fp || [o.w || 1, o.h || 1];
+  const fp = def.furn ? furnDims(def.furn, o.r) : def.fp || [o.w || 1, o.h || 1];
   o.fw = fp[0]; o.fh = fp[1];
   o.px = x * TILE; o.py = y * TILE;
   return prepareObject(o);

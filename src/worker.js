@@ -85,7 +85,7 @@ function cleanLayout(layout) {
     if (!it || typeof it !== "object") return [];
     const t = str(it.t, 24);
     if (!/^[a-z0-9_]+$/.test(t)) return [];
-    return [{ t, x: num(it.x, 0, 40) | 0, y: num(it.y, 0, 40) | 0, v: num(it.v, 0, 9) | 0 }];
+    return [{ t, x: num(it.x, 0, 40) | 0, y: num(it.y, 0, 40) | 0, v: num(it.v, 0, 9) | 0, r: num(it.r, 0, 3) | 0 }];
   });
 }
 
