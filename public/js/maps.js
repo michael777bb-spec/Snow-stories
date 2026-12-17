@@ -6,19 +6,19 @@ export const MAP_INFO = {
   amela: {
     name: "Amela",
     sub: "Затишне селище",
-    desc: "Площа з величезною ялинкою, ярмарок, кафе «Кориця», замерзлий ставок. Робота: прибирання снігу.",
+    desc: "Площа з величезною ялинкою, ярмарок, кафе «Кориця», замерзлий ставок. Робота: бариста, прибирання снігу, ковзанка, риболовля, пошта.",
     color: "#d63c3c",
   },
   aurora: {
     name: "Aurora",
     sub: "Монорейка в гори",
-    desc: "Монорейка з видом на гори та північне сяйво. Нагорі — оглядовий майданчик, ковзанка й кафе. Робота: катання на ковзанці, бариста.",
+    desc: "Монорейка з видом на гори та північне сяйво. Нагорі — оглядовий майданчик, ковзанка й кафе. Робота: бариста, ковзанка, прибирання снігу, риболовля, пошта. Лижі, санки й походи в гори.",
     color: "#36e0a0",
   },
   winterfell: {
     name: "Winterfell",
     sub: "",
-    desc: "Зрубні хатинки, саамські коти, олені й хаскі, полярне коло та підлідна риболовля. Робота: пошта, риболовля, олені.",
+    desc: "Зрубні хатинки, саамські коти, олені й хаскі, полярне коло та підлідна риболовля. Робота: бариста, пошта, риболовля, ковзанка на озері, прибирання снігу, олені. Походи в ліс.",
     color: "#5aa8e8",
   },
 };
@@ -132,6 +132,9 @@ function buildAmela() {
   b.add("bench", 52, 19); b.add("bench", 62, 18); b.add("bench", 56, 33);
   b.add("snowman", 49, 22); b.add("lamp", 50, 21); b.add("lamp", 67, 22); b.add("lamp", 50, 31);
   b.label(59, 19, "Замерзлий ставок");
+  for (const [x, y] of [[54, 23], [64, 29]]) { b.add("icehole", x, y); b.interact(x, y, "fish", "Порибалити", {}, 12); }
+  b.add("mailbox", 33, 14);
+  b.interact(33, 15, "post", "Поштова скринька: взяти посилку", {}, 14);
   // парк на западе
   b.add("woodpile", 6, 18); b.add("snowman", 14, 20); b.add("bench", 16, 25);
   b.add("sleigh", 20, 18); b.add("sign", 24, 23);
@@ -150,7 +153,10 @@ function buildAmela() {
     name: "Amela",
     spawn: { x: 35.5 * TILE, y: 32.5 * TILE },
     houses: b.houses, places: b.places,
-    jobs: { shovel: true },
+    jobs: {
+      shovel: true,
+      rink: { cps: [[52, 26], [59, 21], [66, 26], [59, 31]].map(([x, y]) => ({ x: x * TILE + 8, y: y * TILE + 8 })), reward: 5 },
+    },
   });
 }
 
@@ -199,6 +205,13 @@ function buildAurora() {
   for (const [x, y] of [[22, 25], [49, 25], [22, 39], [49, 39], [22, 31], [49, 31]]) b.add("lamp", x, y);
   b.label(35.5, 25.5, "Ковзанка");
   b.add("bench", 52, 28); b.add("bench", 52, 33);
+  // стежка в гори
+  b.rect(66, 25, 4, 3, T.PATH);
+  b.add("trailsign", 66, 28);
+  b.interact(69, 27, "door", "Піти в похід: Гірська стежка", { to: "forest:aurora", place: "forest", name: "Гірська стежка" });
+  b.places.push({ scene: "forest:aurora", kind: "forest", name: "Гірська стежка", door: { tx: 69, ty: 27 } });
+  b.reserve(66, 25, 4, 3);
+  b.label(67, 29.6, "Похід у гори");
   b.add("xtree", 58, 30);
   lampsAlong(b, [3, 10, 17, 24, 47, 54, 61, 68], 25);
   lampsAlong(b, [9, 24, 47, 55, 68], 17);
@@ -268,6 +281,11 @@ function buildAurora() {
   b.add("stall", 27, 81 + D); b.add("stall", 37, 81 + D);
   b.ellipse(14, 88 + D, 9, 5.5, T.ICE);
   b.add("bench", 6, 82 + D); b.add("snowman", 20, 82 + D); b.label(14, 82 + D, "Озеро");
+  for (const [x, y] of [[10, 86 + D], [15, 90 + D], [19, 87 + D]]) { b.add("icehole", x, y); b.interact(x, y, "fish", "Порибалити", {}, 12); }
+  b.add("mailbox", 55, 83 + D);
+  b.interact(55, 84 + D, "post", "Поштова скринька: взяти посилку", {}, 14);
+  b.add("mailbox", 46, 14);
+  b.interact(46, 15, "post", "Поштова скринька: взяти посилку", {}, 14);
   for (const x of [44, 50, 56]) { house(b, x, 82 + D, n++); b.rect(x + 2, 85 + D, 1, 2, T.PATH); }
   b.rect(40, 87 + D, 29, 2, T.PATH);
   b.path([[39, 84 + D], [41, 87 + D]], 2, T.PATH);
@@ -289,6 +307,7 @@ function buildAurora() {
     lift: { x: 17 * TILE + 8, y0: 34 * TILE + 4, y1: 62 * TILE + 4, top: { x: 17 * TILE + 8, y: 36 * TILE + 2 }, bottom: { x: 17 * TILE + 8, y: 64 * TILE + 2 } },
     ski: { start: { x: trail(38) * TILE + 8, y: 38 * TILE + 8 }, endY: 62 * TILE + 8, trail, finish: { x: 9 * TILE + 8, y: 64 * TILE + 4 } },
     jobs: {
+      shovel: true,
       rink: {
         cps: [[27, 29], [44, 29], [44, 36], [27, 36]].map(([x, y]) => ({ x: x * TILE + 8, y: y * TILE + 8 })),
         reward: 6,
@@ -353,6 +372,12 @@ function buildWinterfell() {
   for (const [x, y] of holes) { b.add("icehole", x, y); b.interact(x, y, "fish", "Порибалити", {}, 12); }
   b.add("woodpile", 74, 43); b.add("bench", 50, 44);
   b.label(62, 43, "Озеро Інарі");
+  // стежка в ліс
+  b.add("trailsign", 41, 60);
+  b.interact(40, 61, "door", "Піти в похід: Лісова стежка", { to: "forest:winterfell", place: "forest", name: "Лісова стежка" });
+  b.places.push({ scene: "forest:winterfell", kind: "forest", name: "Лісова стежка", door: { tx: 40, ty: 61 } });
+  b.reserve(39, 61, 2, 1);
+  b.label(41, 59.2, "Похід у ліс");
   lampsAlong(b, [4, 10, 17, 24, 33, 38, 42, 51, 58, 65, 72], 16);
   lampsAlong(b, [49, 56, 63, 70], 41);
   lampsAlong(b, [42], 40); lampsAlong(b, [38], 56);
@@ -375,7 +400,10 @@ function buildWinterfell() {
       ...Array.from({ length: 6 }, (_, i) => ({ kind: "reindeer", x: (7 + i * 3) * TILE, y: (45 + (i % 3) * 3) * TILE, bounds: [5 * TILE, 42 * TILE, 23 * TILE, 56 * TILE] })),
       ...Array.from({ length: 3 }, (_, i) => ({ kind: "husky", x: (30 + i * 2) * TILE, y: 51 * TILE, bounds: [27 * TILE, 50 * TILE, 37 * TILE, 56 * TILE] })),
     ],
-    jobs: { fish: true, post: true },
+    jobs: {
+      fish: true, post: true, shovel: true,
+      rink: { cps: [[51, 51], [62, 44], [73, 51], [62, 58]].map(([x, y]) => ({ x: x * TILE + 8, y: y * TILE + 8 })), reward: 6 },
+    },
   });
 }
 
@@ -403,8 +431,54 @@ function interiorShell(id, W, H, opts) {
   return { b, dx, wins };
 }
 
+// ======================= ПОХІД У ЛІС =======================
+function buildForest(key) {
+  const aur = key === "aurora";
+  const W = 64, H = 56;
+  const b = newBuilder("forest_" + key, W, H);
+  const way = [[32, 54], [32, 48], [20, 46], [12, 44], [10, 36], [9, 25], [16, 14], [28, 10], [40, 8], [52, 14], [56, 24], [53, 37], [44, 46], [36, 50], [32, 50]];
+  b.path(way, 2, T.TRAIL);
+  const spots = [[12, 43], [9, 24], [28, 10], [52, 14], [53, 37]];
+  const names = aur
+    ? ["Печера", "Замерзлий водоспад", "Хатинка рятувальників", "Вогнище під скелею", "Оглядова скеля"]
+    : ["Годівниця для звірів", "Замерзлий водоспад", "Хатинка лісника", "Галявина з вогнищем", "Оглядова скеля"];
+  for (const [x, y] of spots) { b.ellipse(x, y, 5, 4, T.SNOW); b.reserve(x - 5, y - 4, 11, 9); }
+  // точки маршруту
+  const [s1, s2, s3, s4, s5] = spots;
+  if (aur) b.add("cave", s1[0] - 2, s1[1] - 3); else { b.add("feeder", s1[0] - 1, s1[1] - 2); b.add("woodpile", s1[0] + 2, s1[1] - 2); }
+  b.add("waterfall", s2[0] - 2, s2[1] - 4);
+  b.add("building", s3[0] - 2, s3[1] - 5, { kind: "cabin", w: 5, h: 3, style: "log", wall: "wood", roof: aur ? "#a33a2f" : "#3a5a3a", key: "forest_" + key + "_hut", seed: aur ? 7 : 3 });
+  b.add("campfire", s4[0], s4[1] - 1); b.add("bench", s4[0] - 1, s4[1] + 1, { face: "up" }); b.add("woodpile", s4[0] + 3, s4[1] - 2);
+  b.add("boulder", s5[0] - 3, s5[1] - 2); b.add("boulder", s5[0] + 2, s5[1] - 2); b.add("telescope", s5[0], s5[1] - 2);
+  b.interact(s5[0], s5[1] - 1, "telescope", "Дивитися з оглядової скелі");
+  spots.forEach(([x, y], i) => { b.label(x, y - (i === 2 ? 6.4 : 4.4), names[i]); b.add("lamp", x + 4, y + 1); });
+  // вихід
+  b.rect(31, 52, 3, 4, T.TRAIL);
+  b.interact(32, 54, "exit", "Повернутися в селище", {}, 14);
+  b.add("trailsign", 34, 51);
+  b.label(32, 50.6, aur ? "Гірська стежка" : "Лісова стежка");
+  // густий ліс навколо
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (b.get(x, y) !== T.SNOW || !b.isFree(x, y, 1, 1)) continue;
+    const r = b.rand();
+    if (r < 0.8) b.add("pine", x, y, { v: Math.floor(b.rand() * 3) });
+    else if (r < 0.92) b.add("bush", x, y);
+  }
+  const pois = spots.map(([x, y], i) => ({ x: x * TILE + 8, y: y * TILE + 8, name: names[i] }));
+  const zoo = [];
+  for (const [x, y] of spots) zoo.push({ kind: "hare", x: x * TILE, y: (y + 2) * TILE, bounds: [(x - 4) * TILE, (y - 2) * TILE, (x + 4) * TILE, (y + 3) * TILE] });
+  if (!aur) zoo.push({ kind: "reindeer", x: (s1[0] + 3) * TILE, y: s1[1] * TILE, bounds: [(s1[0] - 4) * TILE, (s1[1] - 1) * TILE, (s1[0] + 4) * TILE, (s1[1] + 3) * TILE] });
+  return b.build({
+    name: aur ? "Гірська стежка" : "Лісова стежка",
+    forest: true, pois,
+    spawn: { x: 32 * TILE + 8, y: 51 * TILE + 8 },
+    npcSpawns: zoo,
+  });
+}
+
 export function buildInterior(scene, houseInfo) {
   const [kind, key] = scene.split(":");
+  if (kind === "forest") return buildForest(key);
   const wallColors = ["#d8c49a", "#b9cfe0", "#e0b8b8", "#c6dcc0", "#e6d6f0", "#f0e0b0"];
   if (kind === "house") {
     const num = houseInfo ? houseInfo.num : 1;
@@ -428,6 +502,7 @@ export function buildInterior(scene, houseInfo) {
     b.add("f_plant", 14, 8); b.add("f_plant", 1, 9 - 1);
     b.interact(5, 5, "shop", "Меню кафе", { shop: "cafe" });
     b.interact(8, 3, "barista", "Робота: бариста");
+    b.label(8, 1.4, "Робота: бариста");
     return b.build({
       name: "Кафе", interior: "cafe", wallColor: "#e9d3b0", wallWindows: wins, wallPattern: 1,
       spawn: { x: dx * TILE + 8, y: 9 * TILE + 8 },

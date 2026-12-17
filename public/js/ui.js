@@ -35,6 +35,12 @@ function furnImg(id, v = 0) {
   }
   return `<img class="icon furn" src="${iconUrlMap.get(key)}" alt="">`;
 }
+const portraitCache = new Map();
+function portraitUrl(look) {
+  const k = JSON.stringify(look || {});
+  if (!portraitCache.has(k)) portraitCache.set(k, portrait(look || {}, 1));
+  return portraitCache.get(k);
+}
 function portrait(look, scale = 4) {
   const s = getCharSprite(look, 0, 0);
   const [c, ctx] = makeCanvas(22 * scale, 22 * scale);
@@ -545,6 +551,7 @@ export class UI {
     if (g.jobs.parcel) st.push(["map", "Посилка → №" + g.jobs.parcel.num]);
     if (g.jobs.rinkNext >= 0) st.push(["star", "Ковзанка " + Math.min(4, g.jobs.rinkCount) + "/4"]);
     if (g.jobs.fishing) st.push(["snowball", "Риболовля..."]);
+    if (g.map.forest && g.hike) st.push(["map", `Похід: ${g.hike.seen.size}/${g.map.pois.length}`]);
     if (g.myHouse) st.push(["house", "Ваш будинок №" + g.myHouse.slice(1)]);
     const mh = g.mateHouse();
     if (mh && mh !== g.myHouse) st.push(["house", "Ваш дім №" + mh.slice(1) + " (сусід)"]);
@@ -698,7 +705,8 @@ export class UI {
               <p>${k("I")} рюкзак · ${k("K")} гаманець · ${k("Q")} емоції</p><p>${k("M")} карта · ${k("B")} облаштувати будинок</p><p>${k("Esc")} — закрити</p></div>
           </div>
           <hr>
-          <p>${ico("coin")} <b>Заробіток:</b> кола на ковзанці (Aurora), зміна бариста в будь-якому кафе, прибирання снігу (Amela), доставка посилок, риболовля й годування оленів (Winterfell). Поки працюєте, над вами світиться табличка професії.</p>
+          <p>${ico("coin")} <b>Заробіток на кожній карті:</b> зміна бариста в будь-якому кафе, прибирання снігу (тримати E біля замету), кола на ковзанці чи замерзлому озері, риболовля в лунках, доставка посилок (поштова скринька чи пошта), походи в ліс і гори (Winterfell, Aurora), спуски на лижах (Aurora), годування оленів (Winterfell).</p>
+          <p>${ico("hand")} <b>Подарунки:</b> у рюкзаку виберіть предмет → «Подарувати», у гаманці — «Передати сніжинки». Гравець має стояти поруч.</p>
           <p>${ico("house")} <b>Будинки:</b> підійдіть до вільного будинку й натисніть E. Усередині — «Облаштувати». Коли ви виходите з гри, будинок звільняється, а ваша обстановка переїде в наступний.</p>
         </div>`;
     }, { icon: "help", cls: "help-modal" });
@@ -749,11 +757,14 @@ export class UI {
             </div>
           </div>
         </div>
+        ${g ? `<div class="row-btns give-row"><button class="btn green" id="give-coins">${ico("hand")}<span>Передати сніжинки гравцю</span></button></div>` : ""}
         <div class="cloud-line"><span class="cloud-st"></span><span>Прогрес зберігається на цьому пристрої та в хмарі. На іншому пристрої відкрийте меню → «Відновити за кодом».</span></div>`;
       const st = b.querySelector(".cloud-st");
       const upd = () => { st.className = "cloud-st " + cloud.status; st.textContent = { saved: "Збережено в хмарі", saving: "Зберігаємо...", offline: "Хмара недоступна — збережено на пристрої", idle: "Збережено на пристрої" }[cloud.status] || ""; };
       upd();
       cloud.listeners.add(upd);
+      const gc = b.querySelector("#give-coins");
+      if (gc) gc.onclick = () => this.openGive({ k: "coin", name: "сніжинки", max: p.coins });
       b.querySelector("#copy-code").onclick = () => {
         const txt = formatCode(p.code);
         (navigator.clipboard?.writeText(txt) || Promise.reject()).then(() => this.toast("Код скопійовано: " + txt), () => this.toast("Ваш код: " + txt));
@@ -817,6 +828,11 @@ export class UI {
           use.onclick = () => { if (it.gear === "photo") this.closeModal(); g.useGear(it.id); if (this.modal) { if (!(p.inv[it.id] > 0)) sel = null; this.modal.refresh(); } };
           det.appendChild(use);
         }
+        if (g) {
+          const give = el("button", "btn", `${ico("hand")}<span>Подарувати</span>`);
+          give.onclick = () => this.openGive({ k: pocket === "furn" ? "furn" : "inv", id: it.id, name: it.name, max: it.n, img: it.img });
+          det.appendChild(give);
+        }
       } else det.innerHTML = `<div class="txt"><span>${entries.length ? "Оберіть предмет у кишеньці." : pocket === "food" ? "Порожньо. Зазирніть у кафе!" : pocket === "gear" ? "Речей поки немає — купіть у крамниці (ліхтарик, гітара, кулька...)" : pocket === "catch" ? "Улову немає — порибальте у Winterfell." : "Усі меблі розставлено або їх немає. Купіть у крамниці."}</span></div>`;
       body.appendChild(det);
       bag.appendChild(body);
@@ -827,6 +843,71 @@ export class UI {
   }
 
   openInventory() { this.openBag(); }
+
+  // подарувати предмет або сніжинки гравцю поруч
+  openGive(gift) {
+    const g = this.game;
+    if (!g) return;
+    let to = null, n = gift.k === "coin" ? Math.min(10, gift.max) : 1;
+    this.openModal(gift.k === "coin" ? "Передати сніжинки" : "Подарувати", (b) => {
+      const near = g.nearbyPlayers();
+      b.innerHTML = "";
+      if (!g.net?.online || !near.length) {
+        b.appendChild(el("p", "", g.net?.online ? "Поруч нікого немає. Підійдіть до гравця, якому хочете щось передати, і спробуйте знову." : "Дарувати можна тільки в мережевій грі."));
+        return;
+      }
+      if (!to || !near.some((r) => r.id === to)) to = near[0].id;
+      b.appendChild(el("div", "give-what", `${gift.k === "coin" ? ico("coin") : gift.img || ""}<b>${escapeHtml(gift.name)}</b><span class="hint">у вас: ${gift.max}</span>`));
+      b.appendChild(el("h4", "", "Кому"));
+      const list = el("div", "give-list");
+      for (const r of near) {
+        const btn = el("button", "btn" + (r.id === to ? " on" : ""), `<img class="pi" src="${portraitUrl(r.look)}" alt=""><span>${escapeHtml(r.name)}</span>`);
+        btn.onclick = () => { to = r.id; this.modal.refresh(); };
+        list.appendChild(btn);
+      }
+      b.appendChild(list);
+      if (gift.max > 1) {
+        b.appendChild(el("h4", "", gift.k === "coin" ? "Скільки сніжинок" : "Скільки"));
+        const row = el("div", "row-btns");
+        const opts = gift.k === "coin" ? [1, 5, 10, 25, 50, 100] : [1, 2, 5, 10];
+        for (const v of opts.filter((v) => v <= gift.max)) {
+          const bt = el("button", "btn small" + (n === v ? " on" : ""), String(v));
+          bt.onclick = () => { n = v; this.modal.refresh(); };
+          row.appendChild(bt);
+        }
+        const inp = el("input");
+        inp.type = "number"; inp.min = 1; inp.max = gift.max; inp.value = n; inp.style.maxWidth = "90px";
+        inp.addEventListener("keydown", (e) => e.stopPropagation());
+        inp.oninput = () => { n = Math.max(1, Math.min(gift.max, Math.floor(+inp.value || 1))); };
+        row.appendChild(inp);
+        b.appendChild(row);
+      }
+      const go = el("button", "btn green wide", `${ico("hand")}<span>Передати з рук у руки</span>`);
+      go.onclick = () => {
+        const name = g.remotes.get(to)?.name || "";
+        if (g.giveTo(to, { k: gift.k, id: gift.id, n })) { this.closeModal(); this.toast(`Ви передали ${gift.k === "coin" ? n + " сніжинок" : gift.name + (n > 1 ? " ×" + n : "")} — ${name}`); }
+      };
+      b.appendChild(go);
+    }, { icon: "hand", cls: "small-modal" });
+  }
+
+  // ігри з хаскі
+  openPetMenu(onPick) {
+    const pt = this.profile.pet;
+    if (!pt) return;
+    const acts = [["pet", "heart", "Погладити"], ["fetch", "snowball", "Кинути паличку"], ["sit", "star", "Сидіти!"], ["spin", "smile", "Покрутитися"], ["jump", "run", "Стрибнути"], ["treat", "coin", "Ласощі"]];
+    this.openModal(`Грати з ${pt.name}`, (b) => {
+      b.innerHTML = "";
+      const grid = el("div", "pet-grid");
+      for (const [a, icon, label] of acts) {
+        const bt = el("button", "btn pet-btn", `${ico(icon)}<span>${label}</span>`);
+        bt.onclick = () => { this.closeModal(); onPick(a); };
+        grid.appendChild(bt);
+      }
+      b.appendChild(grid);
+      b.appendChild(el("div", "hint", "Ласощі — пряник, булочка, круасан чи пончик з кафе. Паличка летить туди, куди ви дивитеся."));
+    }, { icon: "smile", cls: "small-modal" });
+  }
 
   // хтось стукає у ваш будинок
   showKnock(m, answer) {
@@ -1291,7 +1372,7 @@ export class UI {
 
 function shortPrompt(s) {
   s = String(s || "");
-  const map = [[/^Увійти додому/, "Додому"], [/^Увійти/, "Увійти"], [/^Вийти/, "Вийти"], [/^Заселитися/, "Заселитися"], [/^Переїхати/, "Переїхати"], [/^Зайти в гості/, "В гості"], [/^Доставити/, "Віддати"], [/^Сісти/, "Сісти"], [/^Поспати/, "Поспати"], [/^Прибрати сніг/, "Тримати"], [/^Порибалити/, "Рибалити"], [/^Підсікти/, "Підсікти"], [/^Погодувати/, "Годувати"], [/^Олені ситі/, "Ситі"], [/^Взяти посилку/, "Посилка"], [/^Посилка вже/, "Посилка"], [/^Дивитися/, "Дивитися"], [/^Стати до/, "Працювати"], [/вниз/, "Вниз"], [/нагору/, "Нагору"], [/^Постукати/, "Стукати"], [/^Погладити/, "Гладити"], [/^Покататися/, "Верхи"], [/^Приручити/, "Приручити"], [/^Взяти лижі/, "Лижі"], [/^Взяти санки/, "Санки"], [/^Залишити/, "Залишити"], [/^Забрати/, "Забрати"], [/^Притулок/, "Притулок"], [/кафе|меню|крамниц|Купити/i, "Купити"]];
+  const map = [[/^Піти в похід/, "Похід"], [/^Повернутися/, "Назад"], [/^Увійти додому/, "Додому"], [/^Увійти/, "Увійти"], [/^Вийти/, "Вийти"], [/^Заселитися/, "Заселитися"], [/^Переїхати/, "Переїхати"], [/^Зайти в гості/, "В гості"], [/^Доставити/, "Віддати"], [/^Сісти/, "Сісти"], [/^Поспати/, "Поспати"], [/^Прибрати сніг/, "Тримати"], [/^Порибалити/, "Рибалити"], [/^Підсікти/, "Підсікти"], [/^Погодувати/, "Годувати"], [/^Олені ситі/, "Ситі"], [/^Взяти посилку/, "Посилка"], [/^Посилка вже/, "Посилка"], [/^Дивитися/, "Дивитися"], [/^Стати до/, "Працювати"], [/вниз/, "Вниз"], [/нагору/, "Нагору"], [/^Постукати/, "Стукати"], [/^Грати з/, "Грати"], [/^Покататися/, "Верхи"], [/^Приручити/, "Приручити"], [/^Взяти лижі/, "Лижі"], [/^Взяти санки/, "Санки"], [/^Залишити/, "Залишити"], [/^Забрати/, "Забрати"], [/^Притулок/, "Притулок"], [/кафе|меню|крамниц|Купити/i, "Купити"]];
   for (const [re, t] of map) if (re.test(s)) return t;
   return s.length > 10 ? s.slice(0, 9) + "…" : s;
 }

@@ -759,3 +759,15 @@ body.building .joy:not(.active) { top: calc(100% - var(--bb-h, 140px) - 96px) !i
 .tame { display: flex; gap: 12px; align-items: center; }
 .tame-pic { width: 88px; height: 64px; object-fit: contain; flex-shrink: 0; }
 .souv-hint { grid-column: 1 / -1; color: var(--gold); }
+
+/* подарунки та хаскі */
+.give-what { display: flex; align-items: center; gap: 10px; padding: 8px; background: rgba(7,11,34,.5); border: 3px solid var(--edge); }
+.give-what img.icon, .give-what img.pi { width: 32px; height: 32px; object-fit: contain; }
+.give-what b { color: var(--gold); flex: 1; }
+.give-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.give-list .btn img.pi { width: 22px; height: 22px; }
+.give-row { justify-content: center; }
+.pet-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.pet-btn { flex-direction: column; padding: 12px 6px; font-size: 8px; }
+.pet-btn img.pi { width: 28px; height: 28px; }
+.bag-detail .btn span { white-space: nowrap; }

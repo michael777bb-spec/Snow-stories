@@ -36,11 +36,35 @@ function husky(frame) {
   return outlineCanvas(c);
 }
 
+// заєць-біляк
+function hare(frame) {
+  const [c, ctx] = makeCanvas(16, 14);
+  const p = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+  const up = frame ? 1 : 0;
+  p(2, 6 - up, 9, 6, "#f4f8ff"); p(10, 4 - up, 4, 5, "#f4f8ff"); p(11, 0 - up, 1, 5, "#f4f8ff"); p(13, 0 - up, 1, 5, "#e6eef8");
+  p(11, 0 - up, 1, 1, "#2a2a30"); p(13, 0 - up, 1, 1, "#2a2a30"); p(12, 6 - up, 1, 1, "#2a2a30"); p(14, 7 - up, 1, 1, "#f2a0a0");
+  p(1, 7 - up, 2, 2, "#ffffff"); p(3, 12 - up, 3, 2 - up, "#dfe8f4"); p(8, 12 - up, 3, 2 - up, "#dfe8f4");
+  p(2, 11 - up, 9, 1, "#cfdbeb");
+  return outlineCanvas(c);
+}
+
+// хаскі сидить
+function huskySit() {
+  const [c, ctx] = makeCanvas(22, 18);
+  const p = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+  const G = "#5e6778", GL = "#8f99aa", W = "#f2f2f2";
+  p(4, 10, 9, 7, G); p(5, 11, 7, 3, GL); p(2, 15, 4, 2, G); p(0, 13, 3, 2, G); p(0, 12, 2, 1, W);
+  p(11, 8, 4, 9, G); p(12, 9, 3, 7, W); p(11, 15, 2, 2, GL); p(14, 15, 2, 2, GL);
+  p(12, 2, 7, 7, G); p(13, 4, 6, 5, W); p(18, 5, 2, 2, "#222"); p(14, 4, 1, 1, "#3d7fd9"); p(12, 0, 2, 3, G); p(16, 0, 2, 3, G);
+  p(17, 8, 2, 2, "#e86a7a");
+  return outlineCanvas(c);
+}
+
 export function animalSprite(kind, frame, left) {
   const key = kind + frame + (left ? "L" : "R");
   let s = cache.get(key);
   if (s) return s;
-  const base = kind === "reindeer" ? reindeer(frame) : husky(frame);
+  const base = kind === "reindeer" ? reindeer(frame) : kind === "hare" ? hare(frame) : kind === "huskysit" ? huskySit() : husky(frame);
   if (!left) s = base;
   else {
     const [c, ctx] = makeCanvas(base.width, base.height);

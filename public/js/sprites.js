@@ -95,6 +95,26 @@ function drawCharInto(ctx, look, dir, frame, sit, skate) {
   }
   if (coatStyle === "parka") u(bx, 9, bw, 1, fur);
 
+  // ----- фігура: у дівчини талія, ширші стегна й груди -----
+  if (look.g === "f") {
+    const clr = (x, y, w, h) => ctx.clearRect(OX + x, OY + y + sy + bob, w, h);
+    if (dir === 0 || dir === 3) {
+      clr(bx, 13, 1, 3); clr(bx + bw - 1, 13, 1, 3);
+      u(bx + 1, 13, 1, 3, bodyD); u(bx + bw - 2, 13, 1, 3, bodyD);
+      if (!sit) { u(bx - 1, 16, 1, 2, bodyD); u(bx + bw, 16, 1, 2, bodyD); }
+      if (dir === 0) {
+        u(bx + 2, 11, 2, 1, bodyL); u(bx + bw - 4, 11, 2, 1, bodyL);
+        u(bx + 2, 12, 2, 1, bodyD); u(bx + bw - 4, 12, 2, 1, bodyD);
+      }
+    } else {
+      // збоку (dir 2 — праворуч; ліворуч дзеркально)
+      u(bx + bw, 10, 1, 2, isAurora ? AURORA_ROWS[1] : c.coat); u(bx + bw, 12, 1, 1, bodyD);
+      clr(bx + bw - 1, 13, 1, 2); clr(bx, 13, 1, 1);
+      u(bx + bw - 2, 13, 1, 2, bodyD);
+      if (!sit) u(bx - 1, 15, 1, 2, bodyD);
+    }
+  }
+
   // ----- руки -----
   const sw = sit ? 0 : frame === 1 ? 1 : frame === 3 ? -1 : 0;
   const armC = isAurora ? "#5aa8e8" : coatD;
@@ -132,9 +152,11 @@ function drawCharInto(ctx, look, dir, frame, sit, skate) {
     u(6, 5, 1, 2, eye); u(9, 5, 1, 2, eye);
     u(6, 5, 1, 1, "#4a3a3a");
     u(5, 7, 1, 1, "#f2a0a0"); u(10, 7, 1, 1, "#f2a0a0");
+    if (look.g === "f") { u(5, 5, 1, 1, eye); u(10, 5, 1, 1, eye); u(7, 7, 2, 1, "#d86a7a"); }
   } else if (dir === 2) {
     u(10, 5, 1, 2, eye);
     u(10, 7, 1, 1, "#f2a0a0");
+    if (look.g === "f") { u(11, 5, 1, 1, eye); u(11, 7, 1, 1, "#d86a7a"); }
   }
 
   // ----- волосы -----
@@ -282,7 +304,7 @@ function outline(ctx) {
 }
 
 function lookKey(look) {
-  return [look.skin, look.hair, look.hairColor, look.hat, look.hatColor, look.coat, look.coatColor, look.scarf, look.pants, look.boots, look.glasses].join(",");
+  return [look.skin, look.hair, look.hairColor, look.hat, look.hatColor, look.coat, look.coatColor, look.scarf, look.pants, look.boots, look.glasses, look.g].join(",");
 }
 
 export function getCharSprite(look, dir, frame = 0, sit = false, skate = false) {

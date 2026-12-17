@@ -3,7 +3,7 @@ import { TILE, hash2, rng, shade, mix, makeCanvas } from "./util.js";
 
 export const T = {
   SNOW: 0, PATH: 1, ICE: 2, ROCK: 3, WOOD: 4, PLAZA: 5, SKY: 6, WALL: 7, STAIRS: 8,
-  HIDE: 9, CHECKER: 10, DOOR: 11, BORDER: 12, DEEP: 13, PISTE: 14,
+  HIDE: 9, CHECKER: 10, DOOR: 11, BORDER: 12, DEEP: 13, PISTE: 14, TRAIL: 15,
 };
 const SOLID_TILES = new Set([T.ROCK, T.SKY, T.WALL, T.BORDER, T.DEEP]);
 
@@ -972,6 +972,65 @@ function liftChairSprite(occupied) {
   p(3, 20, 12, 1, "#3a3d48");
   return outlineCanvas(c);
 }
+function mailboxSprite() {
+  const [c, ctx] = makeCanvas(16, 28);
+  const p = P(ctx);
+  p(6, 16, 3, 12, "#3a3d48");
+  p(2, 4, 12, 13, "#2c5aa8"); p(2, 4, 12, 2, "#5a8ae0"); p(3, 2, 10, 3, "#2c5aa8"); p(4, 1, 8, 1, "#ffffff");
+  p(4, 8, 8, 2, "#1b1f2e"); p(5, 12, 6, 3, "#f0c544"); p(6, 13, 4, 1, "#c8a030"); p(12, 6, 1, 8, "#1e4a8a");
+  return outlineCanvas(c);
+}
+
+function trailSignSprite() {
+  const [c, ctx] = makeCanvas(28, 36);
+  const p = P(ctx);
+  p(12, 10, 3, 26, "#6e4429");
+  p(2, 4, 22, 8, "#a87446"); p(22, 5, 4, 6, "#a87446"); p(26, 7, 1, 2, "#a87446"); p(2, 4, 22, 1, "#c9a27a");
+  p(4, 7, 14, 2, "#3a2416");
+  p(1, 14, 18, 8, "#8a5a3b"); p(0, 15, 1, 6, "#8a5a3b"); p(1, 14, 18, 1, "#a87446");
+  p(4, 17, 4, 2, "#2f7a4a"); p(10, 16, 2, 4, "#2f7a4a"); p(14, 17, 3, 2, "#2f7a4a");
+  p(2, 2, 22, 2, "#ffffff"); p(1, 13, 18, 1, "#ffffff");
+  return outlineCanvas(c);
+}
+
+function waterfallSprite() {
+  const [c, ctx] = makeCanvas(64, 72);
+  const p = P(ctx);
+  for (let x = 0; x < 64; x++) {
+    const t = 4 + Math.round(Math.abs(Math.sin(x * 0.21)) * 10);
+    p(x, t, 1, 70 - t, "#5e6778"); if (x % 5 === 0) p(x, t + 6, 1, 30, "#4e5768");
+    p(x, t, 1, 3, "#f2f7ff");
+  }
+  // крижаний каскад
+  for (let x = 20; x < 44; x++) {
+    const w = (x - 20) % 6 < 3 ? "#bfeaff" : "#9fdcff";
+    p(x, 14, 1, 52, w);
+    if (x % 4 === 0) p(x, 14 + ((x * 7) % 20), 1, 12, "#ffffff");
+  }
+  for (let x = 16; x < 48; x += 3) p(x, 62 + (x % 2), 3, 8, "#e6f6ff");
+  p(14, 66, 36, 6, "#f4fbff");
+  return outlineCanvas(c);
+}
+
+function feederSprite() {
+  const [c, ctx] = makeCanvas(32, 34);
+  const p = P(ctx);
+  p(4, 12, 2, 22, "#6e4429"); p(26, 12, 2, 22, "#6e4429");
+  for (let x = 0; x < 32; x++) { const t = Math.round(Math.abs(x - 16) * 0.5); p(x, 2 + t, 1, 10 - t, "#8a5a3b"); p(x, 2 + t, 1, 2, "#f4f8ff"); }
+  p(6, 22, 20, 7, "#a87446"); p(7, 18, 18, 5, "#d9b86a"); for (let x = 8; x < 24; x += 3) p(x, 17, 1, 3, "#e8cc80");
+  p(6, 29, 20, 2, "#6e4429");
+  return outlineCanvas(c);
+}
+
+function caveSprite() {
+  const [c, ctx] = makeCanvas(56, 48);
+  const p = P(ctx);
+  for (let x = 0; x < 56; x++) { const t = 2 + Math.round(Math.abs(x - 28) * 0.35 + Math.sin(x * 0.5) * 2); p(x, t, 1, 48 - t, "#6a6f7a"); p(x, t, 1, 3, "#f2f7ff"); if (x % 6 === 0) p(x, t + 8, 1, 20, "#5a5f6a"); }
+  for (let y = 0; y < 26; y++) { const w = Math.round(12 * Math.sqrt(1 - ((y - 26) / 26) ** 2)); p(28 - w, 22 + y, w * 2, 1, "#14161f"); }
+  for (let x = 18; x < 40; x += 4) p(x, 22, 1, 4, "#cfeaff");
+  return outlineCanvas(c);
+}
+
 export function liftChair(occ) { return cached("liftchair" + (occ ? 1 : 0), () => liftChairSprite(occ)); }
 
 // ---------- реестр объектов ----------
@@ -996,6 +1055,11 @@ export const OBJ = {
   skirack: { fp: [2, 1], spr: () => cached("skirack", skiRackSprite) },
   sledrack: { fp: [2, 1], spr: () => cached("sledrack", sledRackSprite) },
   liftstation: { fp: [3, 2], spr: () => cached("liftstation", liftStationSprite), light: (o) => [{ x: o.px + 32, y: o.py + 6, r: 50, c: "255,214,140", night: true }] },
+  mailbox: { fp: [1, 1], spr: () => cached("mailbox", mailboxSprite) },
+  trailsign: { fp: [2, 1], spr: () => cached("trailsign", trailSignSprite) },
+  waterfall: { fp: [4, 2], spr: () => cached("waterfall", waterfallSprite) },
+  feeder: { fp: [2, 1], spr: () => cached("feeder", feederSprite) },
+  cave: { fp: [3, 2], spr: () => cached("cave", caveSprite) },
   liftpost: { fp: [1, 1], spr: () => cached("liftpost", liftPostSprite), nosolid: true },
   pole: { fp: [1, 1], spr: (o) => cached("pole" + (o.v || 0), () => poleSprite(o.v || 0)), nosolid: true },
   gazebo: { fp: [3, 2], spr: () => cached("gazebo", gazeboSprite), light: (o) => [{ x: o.px + 24, y: o.py - 10, r: 54, c: "255,214,150", night: true }] },
@@ -1234,6 +1298,17 @@ export function renderGround(map) {
         case T.STAIRS: {
           p(X, Y, 16, 16, "#9aa3b0");
           for (let j = 0; j < 16; j += 4) { p(X, Y + j, 16, 3, "#b8c0cc"); p(X, Y + j + 3, 16, 1, "#6b7486"); p(X + 2 + Math.floor(h(j) * 10), Y + j, 4, 1, "#ffffff"); }
+          break;
+        }
+        case T.TRAIL: {
+          // утоптана лісова стежка зі слідами
+          p(X, Y, 16, 16, "#d3dce9");
+          for (let i = 0; i < 5; i++) p(X + Math.floor(h(i) * 15), Y + Math.floor(h(i + 9) * 15), 2, 1, "#c3cfe0");
+          if (h(40) < 0.55) { const fx = X + 4 + Math.floor(h(41) * 6), fy = Y + 3 + Math.floor(h(42) * 8); p(fx, fy, 2, 3, "#aebdd3"); p(fx + 4, fy + 2, 2, 3, "#aebdd3"); }
+          const edge = (dx, dy) => { const t2 = get(x + dx, y + dy); return t2 !== T.TRAIL && t2 !== -1; };
+          if (edge(-1, 0)) p(X, Y, 1, 16, "#e8eff8"); if (edge(1, 0)) p(X + 15, Y, 1, 16, "#e8eff8");
+          if (edge(0, -1)) p(X, Y, 16, 1, "#e8eff8"); if (edge(0, 1)) p(X, Y + 15, 16, 1, "#e8eff8");
+          if (h(43) < 0.08) p(X + Math.floor(h(44) * 13), Y + Math.floor(h(45) * 13), 3, 2, "#8a6a4a");
           break;
         }
         case T.PISTE: {

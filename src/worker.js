@@ -296,6 +296,21 @@ export class GameRoom extends DurableObject {
         this.broadcast({ t: "house", house, ...h });
         break;
       }
+      // подарунок іншому гравцю: сніжинки, предмет або меблі
+      case "gift": {
+        const to = this.byId(Number(msg.to) | 0);
+        if (!to || to === s) return;
+        const g = msg.g || {};
+        const k = str(g.k, 8), id = str(g.id, 24), n = Math.floor(num(g.n, 0, 100000, 0));
+        if (!["coin", "inv", "furn"].includes(k) || n < 1) return;
+        if (k !== "coin" && !/^[a-z0-9_]{1,24}$/.test(id)) return;
+        if (s.lastGift && Date.now() - s.lastGift < 600) return;
+        s.lastGift = Date.now();
+        const gg = { k, id: k === "coin" ? "" : id, n };
+        this.send(to, { t: "gift", from: s.id, name: s.name, look: s.look, g: gg });
+        this.broadcast({ t: "giftfx", from: s.id, to: to.id, g: gg }, s);
+        break;
+      }
       // стук у двері чужого будинку
       case "knock": {
         const house = str(msg.house, 32);
