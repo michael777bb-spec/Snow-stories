@@ -1,5 +1,5 @@
 // Игровой движок: цикл, движение, отрисовка, свет, мультиплеер, работы
-import { TILE, clamp, lerp, smooth, makeCanvas, gameHour, nightness, duskness, dist, setServerTime, mix, g as gw, PAL } from "./util.js";
+import { TILE, clamp, lerp, smooth, makeCanvas, gameHour, nightness, duskness, dist, setServerTime, now as worldNow, DAY_MS, mix, g as gw, PAL } from "./util.js";
 import { iconCanvas, drawPaperMap } from "./icons.js";
 import { getCharSprite, CAX, CAY, drawHeld, ITEMS, itemIcon } from "./sprites.js";
 import { T, OBJ, FURN, isSolid, tileAt, makeObject, prepareObject, renderGround, seatFace, furnDims, liftChair, furnIcon } from "./world.js";
@@ -247,6 +247,19 @@ export class Game {
       if (has) this.standUp();
       else return;
     }
+    if (p.sleep) {
+      this.current = null; p.moving = false;
+      const { n, total, need } = this.sleepCount();
+      this.ui.setPrompt(this.isNightHour() ? (total > 1 ? `Ви спите… сплять ${n} з ${total} (треба ${need}) · E — прокинутися` : "Ви спите… · E — прокинутися") : "Уже ранок! · E — встати");
+      if (has) { this.wakeUp(); return; }
+      // одиночна гра: ніч мине сама
+      if (!this.net?.online && this.isNightHour() && this.time - p.sleep.t0 > 3.5 && !this.cutscene) {
+        const dh = (7 - gameHour() + 24) % 24;
+        setServerTime(worldNow() + Math.round((dh / 24) * DAY_MS));
+        this.nightSkipped({ total: 1 });
+      }
+      return;
+    }
     const onIce = tileAt(this.map, p.x, p.y) === T.ICE;
     const cold = 1;
     const boost = this.time < p.speedUntil ? 1.3 : 1;
@@ -390,6 +403,7 @@ export class Game {
   onInteractKey() {
     if (this.build) return;
     if (this.player.sit) { this.standUp(); return; }
+    if (this.player.sleep) { this.wakeUp("Ви прокинулися"); return; }
     if (this.player.mount && !this.rideThrough(this.current)) { this.dismount(true); return; }
     if (this.jobs.fishing) { this.hookFish(); return; }
     const it = this.current;
@@ -413,7 +427,7 @@ export class Game {
       case "tame": this.ui.openTame((name) => this.tamePet(name)); break;
       case "petpet": this.ui.openPetMenu((a) => this.petAction(a), this.petSitting()); break;
       case "shelter": this.shelterAction(); break;
-      case "sleep": this.sleep(); break;
+      case "sleep": this.sleep(it.o); break;
       case "pile": this.jobs.shovel = { pile: it.pile, t: 0 }; break;
     }
   }
@@ -787,11 +801,66 @@ export class Game {
     }
   }
 
-  sleep() {
-    this.cutscene = {
-      type: "fade", t: 0, dur: 2.4, text: "Z z z . . .",
-      mid: () => { this.ui.toast("Ви чудово виспалися!"); },
-    };
+  // ---------- сон і пропуск ночі ----------
+  isNightHour(h = gameHour()) { return h >= 19.5 || h < 5.5; }
+
+  sleep(o) {
+    const p = this.player;
+    if (!o || !this.isNightHour()) {
+      // вдень — коротка дрімота
+      this.cutscene = { type: "fade", t: 0, dur: 2.4, text: "Z z z . . .", mid: () => { this.ui.toast("Ви чудово відпочили! Ночі пропускаються, коли спить більшість гравців"); } };
+      return;
+    }
+    this.dismount();
+    const head = this.bedHead(o);
+    p.sleep = { o, back: { x: p.x, y: p.y }, t0: this.time };
+    p.x = head.x; p.y = head.y + 14; p.dir = head.dir; p.vx = p.vy = 0; p.moving = false; p.held = "";
+    sfx("sit");
+    const { n, total, need } = this.sleepCount();
+    this.ui.toast(total > 1 ? `Ви лягли спати. Ніч мине, коли спатиме більшість: ${n}/${need}` : "Ви лягли спати… На добраніч!");
+  }
+
+  wakeUp(say) {
+    const p = this.player;
+    if (!p.sleep) return;
+    const b = p.sleep.back;
+    p.sleep = null;
+    p.x = b.x; p.y = b.y; p.dir = 0;
+    if (this.blocked(p.x, p.y)) p.y += 12;
+    if (say) this.ui.toast(say);
+  }
+
+  // скільки гравців кімнати спить і скільки треба для пропуску ночі
+  sleepCount() {
+    let n = this.player.sleep ? 1 : 0, total = 1;
+    if (this.net?.online) for (const r of this.remotes.values()) { total++; if (r.a === "sleep") n++; }
+    return { n, total, need: Math.floor(total / 2) + 1 };
+  }
+
+  // де на ліжку голова (залежить від повороту ліжка)
+  bedHead(o) {
+    const r = (o.r || 0) & 3, px = o.px, py = o.py;
+    if (r === 1) return { x: px + 25, y: py + 6, dir: 1 };
+    if (r === 3) return { x: px + 6, y: py + 6, dir: 2 };
+    if (r === 2) return { x: px + 8, y: py + 23, dir: 3 };
+    return { x: px + 8, y: py + 7, dir: 0 };
+  }
+
+  bedOf(pl, self) {
+    if (self) return pl.sleep?.o || null;
+    if (pl._bed && pl._bedAt === pl.x + "," + pl.y && this.sceneObjects().includes(pl._bed)) return pl._bed;
+    pl._bedAt = pl.x + "," + pl.y;
+    pl._bed = this.sceneObjects().find((o) => OBJ[o.type]?.sleep && pl.x >= o.px && pl.x <= o.px + o.fw * TILE && pl.y - 14 >= o.py - 2 && pl.y - 14 <= o.py + o.fh * TILE + 2) || null;
+    return pl._bed;
+  }
+
+  // ніч минула (сервер або одиночна гра)
+  nightSkipped(m) {
+    const p = this.player;
+    const who = m.total > 1 ? ` — спала більшість гравців (${m.sleepers}/${m.total})` : "";
+    if (p.sleep) {
+      this.cutscene = { type: "fade", t: 0, dur: 2.6, text: "Ніч минає . . .", mid: () => { this.wakeUp(); sfx("e_star", 0.6); this.ui.toast(`Доброго ранку!${who}`); } };
+    } else this.ui.toast(`Ніч минула${who}. Доброго ранку!`);
   }
 
   // ---------- сцены ----------
@@ -905,6 +974,7 @@ export class Game {
   }
 
   toggleBuild(on = !this.build) {
+    if (on) this.wakeUp();
     if (on && !this.canBuild()) { this.ui.toast("Облаштовувати можна лише свій будинок"); return; }
     this.build = on ? { sel: null, v: 0, r: 0, preview: null, target: null } : null;
     this.ui.showBuild(!!this.build, this);
@@ -1435,6 +1505,11 @@ export class Game {
   }
 
   // ---------- сеть ----------
+  onTime(m) {
+    setServerTime(m.now);
+    if (m.skip) this.nightSkipped(m);
+  }
+
   onWelcome(m) {
     setServerTime(m.now);
     for (const pl of m.players) this.addRemote(pl);
@@ -1485,6 +1560,7 @@ export class Game {
         this.ui.addChat({ sys: true, text: `${m.p.name} ${gw("приїхав", "приїхала", m.p.look)} до ${MAP_INFO[this.mapId].name}` });
         break;
       }
+      case "time": this.onTime(m); break;
       case "leave": {
         const r = this.remotes.get(m.id);
         if (r) this.ui.addChat({ sys: true, text: `${r.name} ${gw("поїхав", "поїхала", r.look)}` });
@@ -1607,7 +1683,7 @@ export class Game {
     if (!this.net?.online) return;
     const p = this.player;
     const sc = this.cutscene?.type === "ride" ? "ride" : this.sceneId;
-    const st = { x: Math.round(p.x), y: Math.round(p.y), d: p.dir, m: p.moving ? 1 : 0, sc, a: p.lift ? "lift" : p.ride ? p.ride.gear : p.mount ? "deer" : p.sit ? (p.sit.face === "up" ? "situp" : "sit") : this.jobs.fishing ? "fish" : "", h: p.held || "", r: this.roleId() };
+    const st = { x: Math.round(p.x), y: Math.round(p.y), d: p.dir, m: p.moving ? 1 : 0, sc, a: p.sleep ? "sleep" : p.lift ? "lift" : p.ride ? p.ride.gear : p.mount ? "deer" : p.sit ? (p.sit.face === "up" ? "situp" : "sit") : this.jobs.fishing ? "fish" : "", h: p.held || "", r: this.roleId() };
     if (this.petSitting()) st.ps = [Math.round(this.pet.x), Math.round(this.pet.y)];
     const key = JSON.stringify(st);
     const now = this.time;
@@ -1768,8 +1844,10 @@ export class Game {
     const draw = [];
     for (const o of this.visibleObjects(8)) if (!OBJ[o.type].flat) draw.push({ y: o.sortY, o });
     const fishing = this.jobs.fishing;
-    if (!(this.cutscene && this.cutscene.type === "ride") && !p.lift) draw.push({ y: p.y + (p.sit ? 8 : 0), pl: p, self: true });
-    for (const r of this.remotes.values()) if (r.sc === this.sceneId && r.a !== "lift") draw.push({ y: r.y + (r.a === "sit" || r.a === "situp" ? 8 : 0), pl: r });
+    // хто спить — малюємо одразу після свого ліжка (голова на подушці)
+    const sortY = (pl, self) => { const bed = (self ? pl.sleep : pl.a === "sleep") && this.bedOf(pl, self); return bed ? bed.sortY + 0.1 : null; };
+    if (!(this.cutscene && this.cutscene.type === "ride") && !p.lift) draw.push({ y: sortY(p, true) ?? p.y + (p.sit ? 8 : 0), pl: p, self: true });
+    for (const r of this.remotes.values()) if (r.sc === this.sceneId && r.a !== "lift") draw.push({ y: sortY(r, false) ?? r.y + (r.a === "sit" || r.a === "situp" ? 8 : 0), pl: r });
     for (const n of this.npcs.get(this.sceneId) || []) if (!n.hidden) draw.push({ y: n.y, npc: n });
     if (this.pet && !(this.cutscene && this.cutscene.type === "ride")) draw.push({ y: this.pet.y, pet: this.pet });
     for (const r of this.remotes.values()) if (r.petSt && r.sc === this.sceneId) draw.push({ y: r.petSt.y, pet: r.petSt });
@@ -1902,8 +1980,9 @@ export class Game {
   }
 
   drawPerson(v, pl, X, Y, self) {
-    const act = self ? (pl.lift ? "lift" : pl.ride ? pl.ride.gear : pl.mount ? "deer" : "") : pl.a;
+    const act = self ? (pl.sleep ? "sleep" : pl.lift ? "lift" : pl.ride ? pl.ride.gear : pl.mount ? "deer" : "") : pl.a;
     if (act === "deer") return this.drawRider(v, pl, X, Y, self);
+    if (act === "sleep") return this.drawSleeper(v, pl, X, Y, self);
     const sit = self ? !!pl.sit : pl.a === "sit" || pl.a === "situp" || pl.a === "sled";
     const moving = self ? pl.moving : pl.m;
     let dir = self ? pl.dir : pl.d | 0;
@@ -1959,6 +2038,15 @@ export class Game {
       const hy = sy + 18 + (sit ? 3 : 0);
       if (dir !== 3 || held === "balloon") drawHeld(v, held, hx, hy, this.time);
     }
+  }
+
+  // сплячий: голова на подушці, решта під ковдрою
+  drawSleeper(v, pl, X, Y, self) {
+    const bed = this.bedOf(pl, self);
+    const head = bed ? this.bedHead(bed) : { x: pl.x, y: pl.y - 14, dir: 0 };
+    const spr = getCharSprite(pl.look || this.profile.look, head.dir, 0, false, false);
+    const rows = 13; // шапка й обличчя
+    v.drawImage(spr, 0, 0, spr.width, rows, X(head.x) - CAX, Y(head.y) - rows + 3, spr.width, rows);
   }
 
   // вершник на олені (свій або чужий)
@@ -2384,11 +2472,11 @@ export class Game {
     // имена, профессии и пузыри (свою табличку рисуем последней — поверх)
     for (const { pl, name, self, look, role } of people.slice().reverse()) {
       const sit = self ? pl.sit : pl.a === "sit" || pl.a === "situp";
-      const act = self ? (pl.lift ? "lift" : pl.mount ? "deer" : "") : pl.a;
+      const act = self ? (pl.sleep ? "sleep" : pl.lift ? "lift" : pl.mount ? "deer" : "") : pl.a;
       const top = pl.y - 31 + (sit ? 3 : 0) - (act === "lift" ? 30 : act === "deer" ? 13 : 0);
       const near = self ? 1 : clamp(1.4 - dist(pl.x, pl.y, p.x, p.y) / 260, 0.55, 1);
       const yTop = this.nameplate(ctx, SX(pl.x), SY(top), name || "Мандрівник", { self, look, role, alpha: near });
-      const es = emoteState(pl, this.time);
+      const es = act === "sleep" ? { e: "zzz", t: 0.4 + (this.time % 2) } : emoteState(pl, this.time);
       if (es) {
         this.drawEmoteFx(ctx, es, SX(pl.x), SY(pl.y - 22 + (sit ? 3 : 0)), yTop, z, fs);
       } else if (pl.bubble) {

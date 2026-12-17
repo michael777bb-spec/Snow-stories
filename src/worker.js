@@ -6,6 +6,8 @@ import { DurableObject } from "cloudflare:workers";
 
 const ROOMS = ["amela", "aurora", "winterfell"];
 const MAX_PLAYERS = 10;
+const DAY_MS = 16 * 60 * 1000; // ігрова доба = 16 хвилин (як у клієнта)
+const WAKE_HOUR = 7; // після пропуску ночі настає 07:00
 const MAX_MSG = 16 * 1024;
 const ID_RE = /^[a-z0-9_:-]{1,32}$/i;
 // код облачного сохранения: 12 символов без похожих букв/цифр
@@ -103,6 +105,34 @@ export class GameRoom extends DurableObject {
     this.sessions = new Map(); // ws -> session
     this.houses = new Map(); // houseId -> { owner, name, layout }
     this.nextId = 1;
+    this.shift = 0; // зсув часу кімнати (пропущені ночі), мс
+    ctx.blockConcurrencyWhile(async () => { this.shift = (await ctx.storage.get("shift")) || 0; });
+  }
+
+  // ---------- час кімнати і пропуск ночі ----------
+  roomNow() { return Date.now() + this.shift; }
+  roomHour() { return (((this.roomNow() % DAY_MS) / DAY_MS) * 24 + 9) % 24; }
+  isNight() { const h = this.roomHour(); return h >= 19.5 || h < 5.5; }
+
+  // якщо спить більшість гравців кімнати — ніч минає
+  checkSleep() {
+    const all = [...this.sessions.values()].filter((o) => o.id);
+    const asleep = all.filter((o) => o.a === "sleep").length;
+    const need = Math.floor(all.length / 2) + 1;
+    const ok = all.length > 0 && asleep >= need && this.isNight();
+    if (!ok) { clearTimeout(this.skipTimer); this.skipTimer = null; return; }
+    if (this.skipTimer) return;
+    // кілька секунд, щоб усі встигли «заснути» на екрані
+    this.skipTimer = setTimeout(() => {
+      this.skipTimer = null;
+      const players = [...this.sessions.values()].filter((o) => o.id);
+      const sleepers = players.filter((o) => o.a === "sleep").length;
+      if (!players.length || sleepers < Math.floor(players.length / 2) + 1 || !this.isNight()) return;
+      const dh = (WAKE_HOUR - this.roomHour() + 24) % 24;
+      this.shift += Math.round((dh / 24) * DAY_MS);
+      this.ctx.storage.put("shift", this.shift);
+      this.broadcast({ t: "time", now: this.roomNow(), skip: true, sleepers, total: players.length });
+    }, 3500);
   }
 
   // хранилище профилей (экземпляры "profiles:XX" не используются как комнаты)
@@ -247,7 +277,7 @@ export class GameRoom extends DurableObject {
       s.sc = str(msg.sc, 32) || "out";
       const players = [];
       for (const o of this.sessions.values()) if (o.id && o !== s) players.push(this.publicPlayer(o));
-      this.send(s, { t: "welcome", id: s.id, now: Date.now(), players, houses: this.housesSnapshot(), max: MAX_PLAYERS });
+      this.send(s, { t: "welcome", id: s.id, now: this.roomNow(), players, houses: this.housesSnapshot(), max: MAX_PLAYERS });
       this.broadcast({ t: "join", p: this.publicPlayer(s) }, s);
       return;
     }
@@ -260,11 +290,13 @@ export class GameRoom extends DurableObject {
         s.d = num(msg.d, 0, 3) | 0;
         s.m = msg.m ? 1 : 0;
         s.sc = str(msg.sc, 32) || "out";
+        const wasSleep = s.a === "sleep";
         s.a = str(msg.a, 12);
         s.h = str(msg.h, 16);
         s.r = str(msg.r, 12);
         s.ps = Array.isArray(msg.ps) ? [num(msg.ps[0], 0, 5000), num(msg.ps[1], 0, 5000)] : 0;
         this.broadcast({ t: "s", id: s.id, x: s.x, y: s.y, d: s.d, m: s.m, sc: s.sc, a: s.a, h: s.h, r: s.r, ps: s.ps }, s);
+        if (wasSleep !== (s.a === "sleep")) this.checkSleep();
         break;
       }
       case "chat": {
@@ -375,8 +407,16 @@ export class GameRoom extends DurableObject {
         this.broadcast({ t: "emote", id: s.id, e }, s);
         break;
       }
+      case "debugtime": {
+        // лише для локальної перевірки (wrangler dev --var DEBUG:1)
+        if (this.env?.DEBUG !== "1") return;
+        const dh = (num(msg.h, 0, 24) - this.roomHour() + 24) % 24;
+        this.shift += Math.round((dh / 24) * DAY_MS);
+        this.broadcast({ t: "time", now: this.roomNow() });
+        break;
+      }
       case "ping": {
-        this.send(s, { t: "pong", now: Date.now(), c: num(msg.c, 0, 1e15) });
+        this.send(s, { t: "pong", now: this.roomNow(), c: num(msg.c, 0, 1e15) });
         break;
       }
     }
@@ -390,5 +430,6 @@ export class GameRoom extends DurableObject {
     this.releaseHouse(s);
     this.forgetVisitor(s);
     if (s.id) this.broadcast({ t: "leave", id: s.id });
+    this.checkSleep();
   }
 }
