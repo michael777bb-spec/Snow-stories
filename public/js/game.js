@@ -1892,9 +1892,13 @@ export class Game {
       v.fillStyle = "#fff2a8"; v.fillRect(cx - 1, cy - 3, 2, 3);
     }
     if (o.type === "f_tv") {
-      v.fillStyle = `hsl(${(t * 40) % 360},60%,60%)`; v.fillRect(sx + 7, sy + 3, 18, 7);
+      // екран мерехтить там, де він є при цьому повороті (ззаду — не видно)
+      const r = (o.r || 0) & 3;
+      v.fillStyle = `hsl(${(t * 40) % 360},60%,60%)`;
+      if (r === 0) v.fillRect(sx + 7, sy + 3, 18, 7);
+      else if (r !== 2) v.fillRect(sx + (r === 1 ? 5 : 10), sy + 11, 1, 22);
     }
-    if (o.type === "f_cat" && Math.sin(t * 0.7 + o.x) > 0.6) { v.fillStyle = "#ffffff"; v.fillRect(sx + 13, sy + 1 + Math.floor(t * 2) % 3, 2, 1); }
+    if (o.type === "f_cat" && !((o.r || 0) & 3) && Math.sin(t * 0.7 + o.x) > 0.6) { v.fillStyle = "#ffffff"; v.fillRect(sx + 13, sy + 1 + Math.floor(t * 2) % 3, 2, 1); }
   }
 
   drawPerson(v, pl, X, Y, self) {

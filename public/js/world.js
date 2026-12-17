@@ -613,24 +613,50 @@ function menuBoardSprite() {
 
 // ----- мебель для домов -----
 export const FURN = {
-  bed: { name: "Ліжко", price: 40, w: 1, h: 2, v: 12 },
-  sofa: { name: "Диван", price: 50, w: 2, h: 1, v: 12 },
-  armchair: { name: "Крісло", price: 30, w: 1, h: 1, v: 12 },
-  table: { name: "Стіл", price: 25, w: 2, h: 1, v: 5 },
-  chair: { name: "Стілець", price: 10, w: 1, h: 1, v: 5 },
-  rug: { name: "Килим", price: 20, w: 2, h: 2, flat: true, v: 12 },
-  fireplace: { name: "Камін", price: 80, w: 2, h: 1, light: true, v: 1 },
-  xtree: { name: "Ялинка", price: 60, w: 1, h: 1, light: true, v: 1 },
-  plant: { name: "Фікус", price: 12, w: 1, h: 1, v: 5 },
-  shelf: { name: "Книжкова шафа", price: 35, w: 2, h: 1, v: 1 },
-  lamp: { name: "Торшер", price: 18, w: 1, h: 1, light: true, v: 6 },
-  tv: { name: "Телевізор", price: 70, w: 2, h: 1, v: 1 },
-  piano: { name: "Піаніно", price: 120, w: 2, h: 1, v: 1 },
-  cat: { name: "Котик у лежанці", price: 45, w: 1, h: 1, v: 3 },
-  gifts: { name: "Подарунки", price: 10, w: 1, h: 1, v: 12 },
-  globe: { name: "Сніжна куля", price: 15, w: 1, h: 1, v: 1 },
-  bear: { name: "Плюшевий ведмедик", price: 20, w: 1, h: 1, v: 2 },
-  window: { name: "Вікно з гірляндою", price: 25, w: 2, h: 1, flat: true, wall: true, v: 1, light: true },
+  bed: { name: "Ліжко", price: 40, w: 1, h: 2, v: 12, cat: "bedroom" },
+  sofa: { name: "Диван", price: 50, w: 2, h: 1, v: 12, cat: "living" },
+  armchair: { name: "Крісло", price: 30, w: 1, h: 1, v: 12, cat: "living" },
+  table: { name: "Стіл", price: 25, w: 2, h: 1, v: 5, cat: "kitchen" },
+  chair: { name: "Стілець", price: 10, w: 1, h: 1, v: 5, cat: "kitchen" },
+  rug: { name: "Килим", price: 20, w: 2, h: 2, flat: true, v: 12, cat: "decor" },
+  fireplace: { name: "Камін", price: 80, w: 2, h: 1, light: true, v: 1, cat: "living" },
+  xtree: { name: "Ялинка", price: 60, w: 1, h: 1, light: true, v: 1, cat: "decor" },
+  plant: { name: "Фікус", price: 12, w: 1, h: 1, v: 5, cat: "decor" },
+  shelf: { name: "Книжкова шафа", price: 35, w: 2, h: 1, v: 1, cat: "living" },
+  lamp: { name: "Торшер", price: 18, w: 1, h: 1, light: true, v: 6, cat: "living" },
+  tv: { name: "Телевізор", price: 70, w: 2, h: 1, v: 1, cat: "living" },
+  piano: { name: "Піаніно", price: 120, w: 2, h: 1, v: 1, cat: "living" },
+  cat: { name: "Котик у лежанці", price: 45, w: 1, h: 1, v: 3, cat: "decor" },
+  gifts: { name: "Подарунки", price: 10, w: 1, h: 1, v: 12, cat: "decor" },
+  globe: { name: "Сніжна куля", price: 15, w: 1, h: 1, v: 1, cat: "decor" },
+  bear: { name: "Плюшевий ведмедик", price: 20, w: 1, h: 1, v: 2, cat: "bedroom" },
+  window: { name: "Вікно з гірляндою", price: 25, w: 2, h: 1, flat: true, wall: true, v: 1, light: true, cat: "decor" },
+  // кухня
+  stove: { name: "Плита", price: 60, w: 1, h: 1, v: 6, ex: 8, cat: "kitchen" },
+  fridge: { name: "Холодильник", price: 75, w: 1, h: 1, v: 6, ex: 16, cat: "kitchen" },
+  sink: { name: "Кухонна мийка", price: 45, w: 1, h: 1, v: 5, ex: 8, cat: "kitchen" },
+  counter: { name: "Кухонна тумба", price: 30, w: 1, h: 1, v: 5, ex: 10, cat: "kitchen" },
+  roundtable: { name: "Круглий столик", price: 22, w: 1, h: 1, v: 5, ex: 6, cat: "kitchen" },
+  // спальня
+  wardrobe: { name: "Шафа", price: 65, w: 2, h: 1, v: 5, ex: 18, cat: "bedroom" },
+  dresser: { name: "Комод", price: 40, w: 1, h: 1, v: 5, ex: 12, cat: "bedroom" },
+  nightstand: { name: "Тумбочка з лампою", price: 28, w: 1, h: 1, v: 5, ex: 14, light: true, cat: "bedroom" },
+  mirror: { name: "Дзеркало", price: 22, w: 1, h: 1, v: 5, ex: 8, flat: true, wall: true, cat: "bedroom" },
+  coatrack: { name: "Вішалка", price: 20, w: 1, h: 1, v: 1, ex: 14, cat: "bedroom" },
+  // вітальня
+  clock: { name: "Годинник з маятником", price: 55, w: 1, h: 1, v: 5, ex: 18, cat: "living" },
+  desk: { name: "Письмовий стіл", price: 50, w: 2, h: 1, v: 5, ex: 10, cat: "living" },
+  pouf: { name: "Пуф", price: 15, w: 1, h: 1, v: 12, ex: 4, cat: "living" },
+  aquarium: { name: "Акваріум", price: 85, w: 2, h: 1, v: 1, ex: 10, light: true, cat: "living" },
+  // ванна
+  bathtub: { name: "Ванна", price: 90, w: 2, h: 1, v: 6, ex: 6, cat: "bath" },
+  washbasin: { name: "Умивальник", price: 30, w: 1, h: 1, v: 6, ex: 6, cat: "bath" },
+  washer: { name: "Пральна машина", price: 60, w: 1, h: 1, v: 6, ex: 6, cat: "bath" },
+  // декор
+  garland: { name: "Гірлянда на стіну", price: 20, w: 2, h: 1, v: 4, ex: 6, flat: true, wall: true, light: true, cat: "decor" },
+  picture: { name: "Картина", price: 18, w: 1, h: 1, v: 4, ex: 6, flat: true, wall: true, cat: "decor" },
+  flowers: { name: "Вазон з квітами", price: 14, w: 1, h: 1, v: 5, ex: 10, cat: "decor" },
+  woodbasket: { name: "Кошик з дровами", price: 16, w: 1, h: 1, v: 1, ex: 4, cat: "decor" },
   // сувеніри — у кожній крамниці свої
   gingerhouse: { name: "Пряниковий будиночок", price: 25, w: 1, h: 1, v: 1, souv: "amela" },
   nutcracker: { name: "Лускунчик", price: 30, w: 1, h: 1, v: 2, souv: "amela" },
@@ -649,6 +675,8 @@ export const FURN = {
   minisled: { name: "Санчата-сувенір", price: 18, w: 1, h: 1, v: 1, souv: "ski" },
   snowboard: { name: "Сноуборд-стійка", price: 38, w: 1, h: 1, v: 2, souv: "ski" },
 };
+// категорії меблів у крамниці
+export const FURN_CATS = [["living", "Вітальня"], ["bedroom", "Спальня"], ["kitchen", "Кухня"], ["bath", "Ванна"], ["decor", "Декор"]];
 // назви наборів сувенірів
 export const SOUV_SETS = { amela: "Сувеніри Amela", winterfell: "Сувеніри Winterfell", aurora: "Сувеніри Aurora", ski: "Сувеніри лижної траси" };
 // поворот меблів r: 0 — до нас (вниз), 1 — ліворуч, 2 — від нас (вгору), 3 — праворуч
@@ -670,9 +698,19 @@ const FCOL = ["#d63c3c", "#3d7fd9", "#4caf6a", "#d25a9c", "#e0793a", "#f0c544", 
 const WOODS = ["#a87446", "#5a3a24", "#c9a27a", "#f2ead8", "#3a3d48"];
 const POTS = ["#c9603c", "#3d7fd9", "#f2f2f2", "#4caf6a", "#d25a9c"];
 const SHADES = ["#f2ead8", "#f0c544", "#e0793a", "#d25a9c", "#7ab0ff", "#9dffc8"];
+const APPL = ["#eef0f4", "#3a3d48", "#d63c3c", "#7ab0ff", "#f0c544", "#8fd6b0"];
+const PICS = ["#7ab0ff", "#e0793a", "#4caf6a", "#d25a9c"];
+const BLOOMS = ["#d63c3c", "#f0c544", "#d25a9c", "#7ab0ff", "#f2f2f2"];
+const BULBS = ["#ffd25a", "#ff6a6a", "#7ab0ff", "#9dffc8"];
+const WOODEN = new Set(["table", "chair", "sink", "counter", "roundtable", "wardrobe", "dresser", "nightstand", "mirror", "clock", "desk"]);
+const APPLIANCE = new Set(["stove", "fridge", "washer", "bathtub", "washbasin"]);
 // колір-зразок для кнопок вибору кольору
 export function furnSwatch(id, v) {
-  if (id === "table" || id === "chair") return WOODS[v % 5];
+  if (WOODEN.has(id)) return WOODS[v % 5];
+  if (APPLIANCE.has(id)) return APPL[v % 6];
+  if (id === "picture") return PICS[v % 4];
+  if (id === "flowers") return BLOOMS[v % 5];
+  if (id === "garland") return BULBS[v % 4];
   if (id === "plant") return POTS[v % 5];
   if (id === "lamp") return SHADES[v % 6];
   if (id === "cat") return ["#e0793a", "#3a3d48", "#f2f2f2"][v % 3];
@@ -685,12 +723,138 @@ export function furnSwatch(id, v) {
 function furnSprite(id, v = 0, face = null) {
   const f = FURN[id];
   const W = f.w * 16, Hh = f.h * 16;
-  const extra = id === "lamp" ? 16 : id === "xtree" ? 16 : id === "shelf" || id === "piano" || id === "fireplace" || id === "nutcracker" || id === "snowboard" ? 12 : id === "chair" ? 8 : 6;
+  const extra = f.ex ?? (id === "lamp" ? 16 : id === "xtree" ? 16 : id === "shelf" || id === "piano" || id === "fireplace" || id === "nutcracker" || id === "snowboard" ? 12 : id === "chair" ? 8 : 6);
   const [c, ctx] = makeCanvas(W, Hh + extra);
   const p = P(ctx);
   const o = extra;
   const col = FCOL[v % FCOL.length];
+  const wood = WOODS[v % 5], wd = shade(wood, -0.3), ap = APPL[v % 6];
+  const steel = "#a0a8b4", knob = "#f0c544";
   switch (id) {
+    // ---------- кухня ----------
+    case "stove":
+      p(1, o - 6, 14, 7, "#c8ccd6"); p(1, o - 6, 14, 1, "#e4e8ee");
+      for (const [x, y] of [[3, -5], [9, -5], [3, -2], [9, -2]]) { p(x, o + y, 4, 2, "#2a2d38"); }
+      p(4, o - 5, 2, 1, "#ff6a3c"); p(10, o - 2, 2, 1, "#ff9a3c");
+      p(1, o + 1, 14, 14, ap); p(14, o + 1, 1, 14, shade(ap, -0.15));
+      for (let x = 3; x < 13; x += 3) p(x, o + 2, 2, 1, "#2a2d38");
+      p(3, o + 4, 10, 1, steel); p(3, o + 6, 10, 7, "#2a2d38"); p(4, o + 7, 8, 1, "#5a5f6a"); p(4, o + 10, 8, 2, "#7a3a20");
+      p(2, o + 15, 2, 1, "#2a2d38"); p(12, o + 15, 2, 1, "#2a2d38");
+      break;
+    case "fridge":
+      p(1, o - 15, 14, 30, ap); p(1, o - 15, 14, 2, shade(ap, 0.15)); p(14, o - 15, 1, 30, shade(ap, -0.15));
+      p(1, o - 5, 14, 1, shade(ap, -0.3)); p(12, o - 12, 1, 5, steel); p(12, o - 2, 1, 8, steel);
+      p(3, o - 11, 2, 2, "#d63c3c"); p(6, o - 9, 2, 2, "#4caf6a"); p(3, o + 1, 4, 5, "#f2ead8"); p(4, o + 2, 2, 1, "#8a8f99"); p(4, o + 4, 2, 1, "#8a8f99"); p(8, o + 4, 2, 2, "#3d7fd9");
+      break;
+    case "sink":
+      p(1, o + 1, 14, 14, wood); p(8, o + 3, 1, 10, wd); p(6, o + 7, 1, 1, knob); p(10, o + 7, 1, 1, knob); p(1, o + 1, 14, 1, wd);
+      p(0, o - 5, 16, 6, "#d8dce4"); p(0, o - 5, 16, 1, "#f2f4f8"); p(3, o - 4, 10, 4, "#8a9aaa"); p(4, o - 3, 8, 2, "#6a7a8a");
+      p(7, o - 8, 2, 4, steel); p(7, o - 8, 4, 1, steel); p(10, o - 7, 1, 1, "#7ac8ff");
+      break;
+    case "counter":
+      p(1, o + 1, 14, 14, wood); p(1, o + 5, 14, 1, wd); p(1, o + 10, 14, 1, wd); p(6, o + 3, 4, 1, steel); p(6, o + 7, 4, 1, steel); p(6, o + 12, 4, 1, steel);
+      p(0, o - 5, 16, 6, "#e8e0d0"); p(0, o - 5, 16, 1, "#fff8ea");
+      p(2, o - 4, 6, 3, "#c9a27a"); p(3, o - 4, 4, 1, "#e0c08a");
+      p(10, o - 8, 4, 5, "#d63c3c"); p(11, o - 9, 2, 1, "#3a3d48"); p(14, o - 6, 1, 1, "#d63c3c"); p(10, o - 8, 4, 1, "#ff7a6a");
+      break;
+    case "roundtable":
+      for (let y = 0; y < 8; y++) { const w = Math.round(7 * Math.sqrt(Math.max(0, 1 - ((y - 3.5) / 4) ** 2))); p(8 - w, o - 2 + y, w * 2, 1, y < 2 ? shade(wood, 0.15) : wood); }
+      p(2, o + 5, 12, 1, shade(wood, -0.25)); p(7, o + 6, 2, 7, wd); p(4, o + 13, 8, 2, wd);
+      p(5, o - 1, 3, 2, "#f2f2f2"); p(8, o, 1, 1, "#f2f2f2"); p(10, o - 3, 2, 3, "#7ab0ff"); p(10, o - 5, 2, 2, "#d63c3c");
+      break;
+    // ---------- спальня ----------
+    case "wardrobe":
+      p(1, o - 17, 30, 32, wood); p(0, o - 18, 32, 3, shade(wood, -0.25)); p(0, o - 18, 32, 1, shade(wood, 0.1));
+      p(3, o - 14, 11, 27, shade(wood, 0.08)); p(18, o - 14, 11, 27, shade(wood, 0.08)); p(15, o - 15, 2, 30, wd);
+      p(3, o - 14, 11, 1, shade(wood, 0.22)); p(18, o - 14, 11, 1, shade(wood, 0.22));
+      p(13, o - 4, 1, 4, knob); p(18, o - 4, 1, 4, knob); p(2, o + 15, 3, 1, wd); p(27, o + 15, 3, 1, wd);
+      break;
+    case "dresser":
+      p(1, o - 6, 14, 21, wood); p(0, o - 7, 16, 2, shade(wood, 0.2));
+      for (let i = 0; i < 3; i++) { const y = o - 3 + i * 6; p(2, y, 12, 5, shade(wood, 0.08)); p(2, y + 4, 12, 1, wd); p(7, y + 2, 2, 1, knob); }
+      p(3, o - 10, 2, 3, "#7ab0ff"); p(3, o - 11, 2, 1, "#d63c3c"); p(9, o - 11, 5, 4, "#f2ead8"); p(10, o - 10, 3, 2, "#5a6f9a");
+      break;
+    case "nightstand":
+      p(2, o - 2, 12, 17, wood); p(1, o - 3, 14, 2, shade(wood, 0.2)); p(3, o + 1, 10, 5, shade(wood, 0.08)); p(3, o + 8, 10, 5, shade(wood, 0.08)); p(7, o + 3, 2, 1, knob); p(7, o + 10, 2, 1, knob);
+      p(7, o - 7, 2, 4, "#3a3d48"); p(5, o - 4, 6, 1, "#3a3d48"); p(4, o - 13, 8, 6, "#f2ead8"); p(5, o - 12, 6, 1, "#ffffff"); p(4, o - 8, 8, 1, "#d8c8a8");
+      break;
+    case "mirror":
+      p(3, o - 8, 10, 21, wood); p(3, o - 8, 10, 1, shade(wood, 0.2)); p(4, o - 7, 8, 19, "#bfe3ff"); p(4, o + 6, 8, 6, "#9fc3ef");
+      p(5, o - 6, 2, 7, "#ffffff"); p(8, o + 3, 1, 4, "#ffffff");
+      break;
+    case "coatrack":
+      p(7, o - 12, 2, 26, "#5a3a24"); p(4, o + 13, 8, 2, "#5a3a24"); p(4, o - 12, 8, 1, "#5a3a24");
+      p(2, o - 11, 5, 13, "#d63c3c"); p(2, o - 11, 5, 2, "#ff7a6a"); p(3, o - 7, 1, 1, "#f0c544"); p(3, o - 4, 1, 1, "#f0c544");
+      p(9, o - 11, 3, 10, "#4caf6a"); p(9, o - 3, 3, 1, "#f2f2f2"); p(5, o - 15, 6, 3, "#3d7fd9"); p(5, o - 13, 6, 1, "#f2f2f2"); p(7, o - 16, 2, 1, "#f2f2f2");
+      break;
+    // ---------- вітальня ----------
+    case "clock":
+      p(4, o - 17, 8, 32, wood); p(3, o - 18, 10, 3, shade(wood, -0.2)); p(6, o - 19, 4, 1, shade(wood, -0.2));
+      p(5, o - 15, 6, 6, "#f2ead8"); p(5, o - 15, 6, 1, "#ffffff"); p(8, o - 14, 1, 3, "#222"); p(8, o - 12, 2, 1, "#222");
+      p(6, o - 7, 4, 15, "#2a1d1a"); p(7, o - 7, 2, 10, "#c8a030"); p(6, o + 2, 4, 3, knob);
+      p(3, o + 13, 10, 2, shade(wood, -0.2));
+      break;
+    case "desk":
+      p(1, o - 2, 30, 8, wood); p(1, o - 2, 30, 1, shade(wood, 0.2)); p(1, o + 5, 30, 2, shade(wood, -0.2));
+      p(20, o + 7, 10, 8, shade(wood, -0.1)); p(20, o + 10, 10, 1, wd); p(24, o + 8, 2, 1, knob); p(24, o + 12, 2, 1, knob); p(2, o + 7, 2, 8, wd);
+      p(9, o - 9, 9, 8, "#3a3d48"); p(10, o - 8, 7, 6, "#7ab0ff"); p(11, o - 7, 3, 1, "#bfe3ff"); p(8, o - 1, 11, 3, "#5a5f6a"); p(9, o, 9, 1, "#8a8f99");
+      p(22, o - 4, 3, 3, "#d63c3c"); p(25, o - 3, 1, 1, "#d63c3c"); p(3, o - 1, 4, 3, "#f2f2f2"); p(4, o, 2, 1, "#8a8f99");
+      break;
+    case "pouf":
+      p(3, o + 1, 10, 1, col); p(2, o + 2, 12, 12, col); p(3, o + 2, 10, 5, shade(col, 0.15)); p(7, o + 4, 2, 1, shade(col, -0.25));
+      p(2, o + 10, 12, 4, shade(col, -0.2)); p(3, o + 14, 10, 1, shade(col, -0.3));
+      break;
+    case "aquarium": {
+      p(1, o + 5, 30, 10, "#5a3a24"); p(1, o + 5, 30, 1, "#8a5a3b"); p(14, o + 7, 4, 6, "#4a2e1e");
+      p(2, o - 9, 28, 1, "#3a3d48"); p(2, o - 8, 28, 13, "#2b6f9a"); p(2, o - 8, 28, 2, "#9fe0ff"); p(2, o + 2, 28, 3, "#e0c08a");
+      p(5, o - 4, 2, 6, "#2f8a5e"); p(4, o - 2, 1, 3, "#4caf6a"); p(24, o - 5, 2, 7, "#4caf6a"); p(26, o - 2, 2, 4, "#2f8a5e"); p(17, o, 4, 2, "#8a8f99");
+      p(10, o - 4, 3, 2, "#ff9a3c"); p(13, o - 4, 1, 2, "#ffb860"); p(18, o - 1, 3, 2, "#f0c544"); p(17, o - 1, 1, 2, "#fff2a8");
+      p(20, o - 6, 1, 1, "#ffffff"); p(21, o - 4, 1, 1, "#ffffff"); p(3, o - 7, 1, 9, "#bfeaff");
+      break;
+    }
+    // ---------- ванна ----------
+    case "bathtub":
+      p(1, o - 2, 30, 17, ap); p(1, o - 2, 30, 1, shade(ap, 0.15)); p(1, o + 10, 30, 5, shade(ap, -0.12));
+      p(4, o, 24, 8, "#7ac8ff"); p(4, o, 24, 1, "#bfeaff"); p(6, o + 1, 4, 2, "#ffffff"); p(18, o + 3, 5, 2, "#ffffff"); p(12, o + 2, 3, 2, "#ffffff"); p(9, o + 4, 2, 1, "#ffffff");
+      p(14, o - 5, 4, 3, steel); p(22, o + 1, 3, 2, "#f0c544"); p(24, o, 1, 1, "#ff9a3c");
+      p(3, o + 15, 2, 1, "#c8a030"); p(27, o + 15, 2, 1, "#c8a030");
+      break;
+    case "washbasin":
+      p(6, o + 3, 4, 12, ap); p(7, o + 3, 1, 12, shade(ap, 0.15)); p(4, o + 14, 8, 1, shade(ap, -0.2));
+      p(2, o - 2, 12, 6, ap); p(2, o - 2, 12, 1, shade(ap, 0.15)); p(4, o - 1, 8, 3, "#bfe3ff"); p(2, o + 3, 12, 1, shade(ap, -0.2));
+      p(7, o - 5, 2, 3, steel); p(7, o - 5, 3, 1, steel); p(12, o - 4, 2, 2, "#ff8ab8");
+      break;
+    case "washer":
+      p(1, o - 4, 14, 19, ap); p(1, o - 4, 14, 4, shade(ap, -0.1)); p(14, o - 4, 1, 19, shade(ap, -0.15));
+      p(3, o - 3, 2, 2, "#3a3d48"); p(10, o - 3, 3, 1, "#7ab0ff"); p(10, o - 2, 2, 1, "#4caf6a");
+      p(4, o + 2, 8, 9, "#8a8f99"); p(5, o + 3, 6, 7, "#2b3f66"); p(5, o + 7, 6, 3, "#7ac8ff"); p(6, o + 4, 1, 2, "#ffffff"); p(8, o + 8, 2, 1, "#ffffff");
+      break;
+    // ---------- декор ----------
+    case "garland": {
+      const b0 = BULBS[v % 4];
+      for (let x = 1; x < 31; x++) p(x, o + 2 + Math.round(Math.sin((x / 30) * Math.PI) * 4), 1, 1, "#2f5a3e");
+      for (let i = 0; i < 7; i++) { const x = 3 + i * 4, y = o + 3 + Math.round(Math.sin((x / 30) * Math.PI) * 4); p(x, y, 2, 3, i % 2 ? b0 : "#ffffff"); p(x, y, 2, 1, "#2f5a3e"); }
+      break;
+    }
+    case "picture": {
+      p(2, o - 4, 12, 14, "#c8a030"); p(2, o - 4, 12, 1, "#f0d070"); p(3, o - 3, 10, 12, PICS[v % 4]);
+      if (v % 4 === 0) { p(3, o + 4, 10, 5, "#f2f8ff"); p(5, o + 1, 5, 3, "#5a6f9a"); p(6, o, 3, 1, "#ffffff"); p(10, o - 2, 2, 2, "#ffffff"); }
+      else if (v % 4 === 1) { p(6, o, 4, 4, "#ffd25a"); p(3, o + 5, 10, 4, "#2b3f66"); p(3, o + 5, 10, 1, "#ff9a3c"); }
+      else if (v % 4 === 2) { p(3, o + 6, 10, 3, "#e8f0fa"); for (const x of [4, 8, 11]) { p(x, o + 1, 1, 6, "#1d5a3e"); p(x - 1, o + 3, 3, 3, "#24704d"); } }
+      else { p(5, o + 1, 6, 7, "#3a3d48"); p(5, o - 1, 2, 2, "#3a3d48"); p(9, o - 1, 2, 2, "#3a3d48"); p(6, o + 2, 1, 1, "#9dffc8"); p(9, o + 2, 1, 1, "#9dffc8"); }
+      break;
+    }
+    case "flowers": {
+      const fc = BLOOMS[v % 5];
+      p(4, o + 5, 8, 9, "#c9603c"); p(4, o + 5, 8, 2, "#e08060"); p(5, o + 14, 6, 1, "#8a3a20");
+      p(5, o - 1, 6, 7, "#2f8a5e"); p(3, o + 1, 3, 3, "#24704d"); p(10, o, 3, 3, "#24704d");
+      for (const [x, y] of [[4, -4], [9, -5], [6, -8], [11, -2]]) { p(x, o + y, 3, 3, fc); p(x + 1, o + y + 1, 1, 1, "#f0c544"); }
+      break;
+    }
+    case "woodbasket":
+      p(2, o + 4, 12, 10, "#a87446"); p(2, o + 7, 12, 1, "#7a5030"); p(2, o + 10, 12, 1, "#7a5030"); p(1, o + 3, 14, 2, "#c9a27a");
+      for (const [x, y] of [[3, 0], [7, -2], [10, 0], [5, 1]]) { p(x, o + y, 4, 4, "#8a5532"); p(x + 1, o + y + 1, 2, 2, "#e0c08a"); }
+      break;
     case "bed":
       p(1, o - 4, 14, 6, "#6e4429"); p(1, o + 2, 14, 28, "#8a5a3b");
       p(2, o + 2, 12, 26, "#f2f2f2"); p(3, o + 3, 10, 6, "#ffffff"); p(3, o + 8, 10, 1, "#dfe6ee");
@@ -870,7 +1034,73 @@ function furnSprite(id, v = 0, face = null) {
 }
 
 // ---------- повернуті меблі ----------
-const SYMMETRIC = new Set(["plant", "lamp", "xtree", "gifts", "globe", "candle", "crystal", "rug", "aurorajar", "gingerhouse"]);
+// коробка в перспективі 3/4: кришка (top) і торець, що дивиться на нас (front)
+function sbox(p, o, hgt, top, front, x = 1, w = 14, y = 2, d = 28) {
+  p(x, o + y - hgt, w, d, top); p(x, o + y + d - hgt, w, hgt, front);
+  p(x, o + y - hgt, w, 1, shade(top, 0.15));
+}
+const SIDE_VIEWS = {
+  tv: [24, (p, o, L) => {
+    sbox(p, o, 8, "#8a5a3b", "#6e4429"); p(2, o + 26, 12, 1, "#4a2e1e");
+    p(5, o + 10, 6, 3, "#3a3d48");
+    p(6, o - 16, 4, 22, "#2a2d38"); p(6, o + 6, 4, 6, "#1b1f2a"); p(6, o - 16, 4, 1, "#5a5f6a");
+    p(L ? 5 : 10, o - 15, 1, 26, "#3d7fd9"); p(L ? 5 : 10, o - 13, 1, 6, "#bfe3ff");
+  }],
+  piano: [20, (p, o, L) => {
+    sbox(p, o, 16, "#2a2a34", "#1b1b22", L ? 5 : 1, 10);
+    const kx = L ? 1 : 11;
+    p(kx, o + 4, 4, 20, "#f2f2f2"); p(kx, o + 24, 4, 2, "#c8c8d0");
+    for (let y = o + 5; y < o + 23; y += 3) p(L ? kx : kx + 2, y, 2, 1, "#1b1b22");
+    p(L ? 6 : 2, o - 10, 8, 5, "#f2ead8");
+  }],
+  shelf: [20, (p, o, L) => {
+    sbox(p, o, 16, "#8a5a3b", "#6e4429", 2, 12); p(3, o + 16, 10, 1, "#4a2e1e"); p(3, o + 22, 10, 1, "#4a2e1e");
+    const cols = ["#d63c3c", "#3d7fd9", "#f0c544", "#4caf6a", "#f2f2f2"];
+    for (let i = 0; i < 12; i++) p(L ? 1 : 13, o - 12 + i * 2, 2, 2, cols[i % 5]);
+  }],
+  fireplace: [20, (p, o, L) => {
+    sbox(p, o, 16, "#8f99aa", "#7a8496");
+    for (let y = o + 16; y < o + 30; y += 4) p(1, y, 14, 1, "#6a7486");
+    p(1, o - 14, 14, 3, "#6e4429");
+    p(L ? 0 : 11, o - 2, 5, 18, "#1b1414"); p(L ? 1 : 12, o + 8, 3, 6, "#ff9a3c"); p(L ? 1 : 12, o + 11, 3, 2, "#ffd25a");
+    p(6, o - 13, 3, 3, "#d63c3c"); p(6, o + 6, 3, 3, "#3d7fd9");
+  }],
+  wardrobe: [24, (p, o, L, v) => {
+    const w = WOODS[v % 5];
+    sbox(p, o, 20, shade(w, -0.1), w, 2, 12); p(2, o - 18, 12, 2, shade(w, -0.3));
+    p(L ? 1 : 13, o - 15, 2, 26, shade(w, 0.12)); p(L ? 1 : 13, o - 2, 2, 1, "#4a2e1e");
+    p(L ? 0 : 15, o - 6, 1, 3, "#f0c544"); p(L ? 0 : 15, o + 2, 1, 3, "#f0c544");
+  }],
+  desk: [14, (p, o, L, v) => {
+    const w = WOODS[v % 5];
+    sbox(p, o, 8, shade(w, 0.1), shade(w, -0.15), 1, 14, 2, 22);
+    p(2, o + 24, 2, 6, shade(w, -0.3)); p(12, o + 24, 2, 6, shade(w, -0.3)); p(1, o + 16, 14, 8, shade(w, -0.1)); p(6, o + 19, 4, 1, "#f0c544");
+    p(4, o - 2, 8, 9, "#5a5f6a"); p(5, o - 1, 6, 7, "#8a8f99");
+    p(L ? 11 : 3, o - 9, 2, 14, "#3a3d48"); p(L ? 11 : 4, o - 8, 1, 12, "#7ab0ff");
+    p(5, o + 9, 3, 3, "#d63c3c");
+  }],
+  aquarium: [20, (p, o) => {
+    sbox(p, o, 20, "#7ac8ef", "#2b6f9a", 2, 12);
+    p(2, o - 18, 12, 1, "#3a3d48"); p(3, o - 16, 1, 24, "#bfeaff");
+    p(6, o - 12, 3, 2, "#ff9a3c"); p(9, o - 2, 3, 2, "#f0c544"); p(5, o + 4, 1, 1, "#ffffff"); p(10, o - 8, 1, 1, "#ffffff");
+    p(2, o + 18, 12, 4, "#e0c08a"); p(10, o + 12, 1, 7, "#4caf6a"); p(4, o + 13, 1, 6, "#2f8a5e"); p(6, o + 14, 3, 2, "#ff9a3c");
+    p(1, o + 22, 14, 8, "#5a3a24"); p(1, o + 22, 14, 1, "#8a5a3b"); p(6, o + 24, 4, 4, "#4a2e1e");
+  }],
+  bathtub: [12, (p, o, L, v) => {
+    const ap = APPL[v % 6];
+    sbox(p, o, 10, ap, shade(ap, -0.12));
+    p(3, o - 6, 10, 22, "#7ac8ff"); p(3, o - 6, 10, 1, "#bfeaff");
+    p(4, o - 4, 3, 2, "#ffffff"); p(8, o + 4, 4, 2, "#ffffff"); p(5, o + 10, 2, 2, "#ffffff");
+    p(6, o - 11, 4, 3, "#a0a8b4"); p(9, o + 8, 3, 2, "#f0c544"); p(11, o + 8, 1, 1, "#ff9a3c");
+    p(2, o + 30, 2, 1, "#c8a030"); p(12, o + 30, 2, 1, "#c8a030");
+  }],
+  monomodel: [14, (p, o, L) => {
+    p(6, o + 2, 4, 28, "#8a8f99"); p(2, o + 28, 12, 2, "#3a2416"); p(7, o + 10, 2, 18, "#5a5f6a");
+    sbox(p, o, 10, "#7ab0ff", "#3d7fd9", 3, 10, 0, 22);
+    for (let y = o - 6; y < o + 10; y += 5) p(L ? 3 : 12, y, 1, 3, "#bfe3ff");
+  }],
+};
+const SYMMETRIC = new Set(["plant", "lamp", "xtree", "gifts", "globe", "candle", "crystal", "rug", "aurorajar", "gingerhouse", "pouf", "roundtable", "flowers", "woodbasket", "coatrack"]);
 function furnRotSprite(id, v, r) {
   const f = FURN[id];
   if (id === "chair" && r == null) return furnSprite(id, v % 2, chairFace(v));
@@ -912,6 +1142,12 @@ function furnRotSprite(id, v, r) {
     p(2, o + 27, 2, 5, "#4a2e1e"); p(12, o + 27, 2, 5, "#4a2e1e");
     p(4, o + 5, 7, 9, "#f2f2f2"); p(6, o + 18, 4, 4, "#f0c544"); p(7, o + 16, 2, 2, "#ff9a3c");
   });
+  // довгі високі речі збоку: справжній вигляд збоку (кришка + торець), а не покладена картинка
+  if (r % 2 && SIDE_VIEWS[id]) {
+    const L = r === 1;
+    const [ex, draw] = SIDE_VIEWS[id];
+    return custom(16, 32, ex, (p, o) => draw(p, o, L, v));
+  }
   const base = furnSprite(id, v);
   if (r === 2) {
     if (SYMMETRIC.has(id) || id === "table") return base;
@@ -1263,11 +1499,11 @@ for (const id of Object.keys(FURN)) {
     furn: id,
     flat: !!f.flat,
     nosolid: !!f.flat,
-    sit: id === "chair" || id === "sofa" || id === "armchair",
+    sit: id === "chair" || id === "sofa" || id === "armchair" || id === "pouf",
     sleep: id === "bed",
     spr: (o) => cached("f_" + id + "_" + (o.v || 0) + "_" + (o.r ?? "n"), () => furnRotSprite(id, o.v || 0, o.r)),
     light: f.light
-      ? (o) => [{ x: o.px + f.w * 8, y: o.py + (id === "lamp" ? -10 : id === "fireplace" ? 6 : 0), r: id === "fireplace" ? 64 : 44, c: id === "fireplace" ? "255,150,60" : id === "xtree" ? "255,220,160" : "255,214,140", flicker: id === "fireplace" }]
+      ? (o) => [{ x: o.px + (o.fw || f.w) * 8, y: o.py + ((o.fh || f.h) - 1) * 8 + (id === "lamp" ? -10 : id === "nightstand" ? -8 : id === "fireplace" ? 6 : 0), r: id === "fireplace" ? 64 : id === "aquarium" ? 40 : 44, c: id === "fireplace" ? "255,150,60" : id === "xtree" ? "255,220,160" : id === "aquarium" ? "120,200,255" : "255,214,140", flicker: id === "fireplace" }]
       : null,
     fire: id === "fireplace",
     warm: id === "fireplace",

@@ -1,7 +1,7 @@
 // Интерфейс: редактор персонажа, HUD, чат, гаманець, рюкзак, карта, магазины, мини-игры, сенсорное управление
 import { PAL, HATS, COATS, GLASSES, HAIR_STYLES, MAX_PLAYERS, TILE, escapeHtml, clockText, gameHour, nightness, randomLookKeep, makeCanvas, guessGender, g as gw, hash2 } from "./util.js";
 import { getCharSprite, ITEMS, DRINKS, FOODS, GEAR, itemIcon } from "./sprites.js";
-import { FURN, furnIcon, furnSwatch, WALLS, HOUSE_ROOFS, HOUSE_INNER, SOUV_SETS } from "./world.js";
+import { FURN, FURN_CATS, furnIcon, furnSwatch, WALLS, HOUSE_ROOFS, HOUSE_INNER, SOUV_SETS } from "./world.js";
 import { MAP_INFO } from "./maps.js";
 import { saveProfile, addCoins, invAdd, furnAdd, cloud, formatCode, parseCode, fetchCloudProfile, normalizeProfile, flushProfile } from "./profile.js";
 import { ico, iconUrl, iconCanvas } from "./icons.js";
@@ -1190,8 +1190,17 @@ export class UI {
           grid.appendChild(card);
         }
       } else {
+        // категорії: Усе / Вітальня / Спальня / Кухня / Ванна / Декор
+        const cat = this._furnCat || "all";
+        const cats = el("div", "furn-cats");
+        for (const [k, n] of [["all", "Усе"], ...FURN_CATS]) {
+          const c = el("button", "btn small" + (cat === k ? " on" : ""), n);
+          c.onclick = () => { this._furnCat = k; this.modal.refresh(); };
+          cats.appendChild(c);
+        }
+        b.appendChild(cats);
         for (const [id, f] of Object.entries(FURN)) {
-          if (f.souv) continue;
+          if (f.souv || (cat !== "all" && f.cat !== cat)) continue;
           const n = p.furn[id] || 0;
           const card = el("div", "card", `${furnImg(id)}<div><b>${escapeHtml(f.name)}</b><div class="hint">у рюкзаку: ${n}</div></div>`);
           const btns = el("div", "card-btns");
