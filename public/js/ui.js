@@ -424,17 +424,11 @@ export class UI {
       }
     };
     const start = (e) => {
-      if (id !== null) return;
+      if (id !== null || document.body.classList.contains("building")) return;
       const t = e.changedTouches[0];
       id = t.identifier;
-      if (document.body.classList.contains("building")) {
-        // закріплений джойстик: центр — середина його кола
-        const r = zone.getBoundingClientRect();
-        cx = r.left + r.width / 2; cy = r.top + r.height / 2;
-      } else {
-        cx = t.clientX; cy = t.clientY;
-        joy.style.left = cx + "px"; joy.style.top = cy + "px";
-      }
+      cx = t.clientX; cy = t.clientY;
+      joy.style.left = cx + "px"; joy.style.top = cy + "px";
       joy.classList.add("active");
       set(cx, cy);
       e.preventDefault();
@@ -448,6 +442,7 @@ export class UI {
         if (this.game) { this.game.touchVec = { x: 0, y: 0 }; this.game.touchRun = false; }
       }
     };
+    this.joyReset = () => { id = null; knob.style.transform = ""; joy.classList.remove("active", "run"); };
     zone.addEventListener("touchstart", start, { passive: false });
     zone.addEventListener("touchmove", move, { passive: false });
     zone.addEventListener("touchend", end); zone.addEventListener("touchcancel", end);
@@ -1297,6 +1292,9 @@ export class UI {
     const bar = $("#build-bar");
     bar.classList.toggle("hidden", !on);
     document.body.classList.toggle("building", !!on);
+    // джойстик ховається: зупиняємо персонажа й відпускаємо ручку
+    if (g) { g.touchVec = { x: 0, y: 0 }; g.touchRun = false; }
+    this.joyReset?.();
     if (!on) { document.body.style.removeProperty("--bb-h"); return; }
     const p = this.profile;
     bar.innerHTML = "";

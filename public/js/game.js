@@ -1685,7 +1685,10 @@ export class Game {
 
     // камера
     const mw = map.w * TILE, mh = map.h * TILE;
-    let cx = p.x - vw / 2, cy = p.y - 12 - vh / 2;
+    // в обустройстве на сенсорному екрані камера дивиться на підлогу кімнати (персонаж стоїть)
+    const fa = this.build && this.touchUI && map.floorArea;
+    const fx = fa ? (fa[0] + fa[2] / 2) * TILE : p.x, fy = fa ? (fa[1] + fa[3] / 2) * TILE + 12 : p.y;
+    let cx = fx - vw / 2, cy = fy - 12 - vh / 2;
     cx = mw <= vw ? (mw - vw) / 2 : clamp(cx, 0, mw - vw);
     const top = map.backdrop ? -56 : 0;
     const inset = this.build ? ((this.viewInsetBottom || 0) * this.dpr) / this.zoom : 0;

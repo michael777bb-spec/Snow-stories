@@ -532,9 +532,8 @@ input:focus { border-color: var(--ice); box-shadow: inset 3px 3px 0 #02030a, 0 0
 .touch { position: absolute; inset: 0; pointer-events: none !important; }
 .touch > * { pointer-events: auto; }
 .joy-zone { position: absolute; left: 0; bottom: 0; width: 46%; height: 62%; touch-action: none; }
-/* у режимі облаштування джойстик закріплений над панеллю й ловить дотики лише в своєму колі */
-body.building .joy-zone { width: 136px; height: 136px; left: calc(12px + var(--safe-l)); bottom: calc(var(--bb-h, 140px) + 18px); border-radius: 50%; }
-body.building .joy { left: calc(80px + var(--safe-l)) !important; top: calc(100% - var(--bb-h, 140px) - 86px) !important; opacity: .85; }
+/* у режимі облаштування джойстика немає — весь екран для розстановки меблів */
+body.building .joy-zone, body.building .joy { display: none !important; }
 .joy {
   position: absolute; left: 110px; top: calc(100% - 140px); width: 130px; height: 130px; margin: -65px 0 0 -65px; border-radius: 50%; pointer-events: none !important;
   background: radial-gradient(circle, rgba(159,220,255,.10) 0 55%, rgba(159,220,255,.22) 56% 60%, rgba(7,11,34,.35) 61%);
