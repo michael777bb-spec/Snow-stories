@@ -565,7 +565,7 @@ export class UI {
     set("hud-status", st.map(([i, t]) => `<span class="chip">${ico(i)}${escapeHtml(t)}</span>`).join(""), true);
     // подпись основной сенсорной кнопки
     if (IS_TOUCH) {
-      const lbl = g.cutscene ? "Далі" : g.player.sit ? "Встати" : g.player.mount ? "Злізти" : g.current ? shortPrompt(g.promptFor(g.current)) : g.jobs.fishing ? "Підсікти" : "Дія";
+      const lbl = g.cutscene ? "Далі" : g.player.sit ? "Встати" : g.player.mount ? (g.rideThrough(g.current) ? shortPrompt(g.promptFor(g.current)) : "Злізти") : g.current ? shortPrompt(g.promptFor(g.current)) : g.jobs.fishing ? "Підсікти" : "Дія";
       set("t-e-label", lbl);
       const has = !!(g.current || g.cutscene || g.jobs.fishing || g.player.sit || g.player.mount);
       if (c.tHas !== has) { c.tHas = has; $("#t-e").classList.toggle("ready", has); }

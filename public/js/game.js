@@ -22,7 +22,6 @@ const EMOTES = { music: "♪", heart: "♥", laugh: "ХА-ХА", wave: "Прив
 // маленькі піксельні малюнки для анімацій емоцій
 const BM = {
   heart: [" XX XX ", "XXXXXXX", "XXXXXXX", " XXXXX ", "  XXX  ", "   X   "],
-  hand: [" X X X ", " X X X X".slice(0, 7), "XXXXXXX", "XXXXXXX", " XXXXX ", "  XXX  "],
   star: ["   X   ", "  XXX  ", "XXXXXXX", " XXXXX ", " XX XX ", "X     X"],
   flake: ["X  X  X", " X X X ", "  XXX  ", "XXXXXXX", "  XXX  ", " X X X ", "X  X  X"],
 };
@@ -289,7 +288,7 @@ export class Game {
     this.current = this.findInteraction();
     if (this.build) this.ui.setPrompt("");
     else if (this.jobs.shovel) this.ui.setPrompt("Прибираємо сніг...", this.jobs.shovel.t / 1.2);
-    else if (p.mount) this.ui.setPrompt("[E] Злізти з оленя");
+    else if (p.mount) this.ui.setPrompt(this.rideThrough(this.current) ? "[E] " + this.promptFor(this.current) + " верхи" : "[E] Злізти з оленя");
     else this.ui.setPrompt(this.current ? "[E] " + this.promptFor(this.current) : "");
   }
 
@@ -391,7 +390,7 @@ export class Game {
   onInteractKey() {
     if (this.build) return;
     if (this.player.sit) { this.standUp(); return; }
-    if (this.player.mount) { this.dismount(true); return; }
+    if (this.player.mount && !this.rideThrough(this.current)) { this.dismount(true); return; }
     if (this.jobs.fishing) { this.hookFish(); return; }
     const it = this.current;
     if (!it) return;
@@ -521,6 +520,11 @@ export class Game {
   }
 
   // ---------- олень ----------
+  // верхи можна піти в похід і повернутися з нього
+  rideThrough(it) {
+    return !!(it && ((it.kind === "door" && it.place === "forest") || (it.kind === "exit" && this.map.forest)));
+  }
+
   mountDeer(n) {
     const p = this.player;
     if (p.mount || n.hidden) return;
@@ -784,7 +788,7 @@ export class Game {
 
   enterScene(scene, door) {
     sfx("door");
-    this.dismount();
+    if (!scene.startsWith("forest:")) this.dismount();
     let map = this.scenes.get(scene);
     if (!map) {
       const [kind, key] = scene.split(":");
@@ -796,7 +800,7 @@ export class Game {
       this.initNpcs(scene, map);
     }
     this.returnPos = door ? { x: door.tx * TILE + 8, y: door.ty * TILE + 14 } : { x: this.player.x, y: this.player.y + 10 };
-    if (map.forest) { this.hike = { scene, seen: new Set() }; setTimeout(() => this.ui.toast(`${map.name}: пройдіть ${map.pois.length} точок маршруту — за кожну +2, за весь похід +10`), 400); }
+    if (map.forest) { this.hike = { scene, seen: new Set() }; setTimeout(() => this.ui.toast(`${map.name}: пройдіть ${map.pois.length} точок маршруту — за кожну +2, за весь похід +10${this.player.mount ? ". Ви верхи на олені!" : ""}`), 400); }
     this.sceneId = scene;
     this.map = map;
     const p = this.player;
@@ -1883,7 +1887,7 @@ export class Game {
     const skate = tileAt(this.map, pl.x, pl.y) === T.ICE;
     if (sit) frame = 0;
     // рух тіла під час емоції
-    let ox = 0, oy = 0;
+    let ox = 0, oy = 0, wave = 0;
     const es = !moving && emoteState(pl, this.time);
     if (es) {
       const t = es.t;
@@ -1893,11 +1897,11 @@ export class Game {
       else if (es.e === "dance" && !sit) { oy = -Math.round(Math.abs(Math.sin(t * 9)) * 2.5); dir = [0, 2, 0, 1][Math.floor(t * 3) % 4]; frame = Math.floor(t * 6) % 4; }
       else if (es.e === "what" && t < 2.2 && !sit) dir = [0, 1, 0, 2][Math.floor(t * 2.2) % 4];
       else if (es.e === "heart") oy = -Math.round(Math.max(0, Math.sin(t * 5)) * 1);
-      else if (es.e === "wave" && !sit) dir = 0;
+      else if (es.e === "wave") { if (!sit) dir = 0; wave = es.t < 2.7 ? 1 + (Math.floor(es.t * 6) % 2) : 0; }
       else if (es.e === "star" && t < 0.5) oy = -Math.round(Math.sin((t / 0.5) * Math.PI) * 5);
     }
     if (act === "ski" || act === "sled") frame = 0;
-    const spr = getCharSprite(pl.look || this.profile.look, dir, frame, sit, skate && act !== "ski");
+    const spr = getCharSprite(pl.look || this.profile.look, dir, frame, sit, skate && act !== "ski", wave);
     let sx = X(pl.x) - CAX + ox, sy = Y(pl.y) - CAY + oy;
     if (act === "sled") {
       // санки під вершником
@@ -1925,7 +1929,7 @@ export class Game {
       v.fillStyle = "#ffffff"; v.fillRect(sx + 7, sy + 7, 4, 2); v.fillRect(sx + 12, sy + 9, 3, 2); v.fillRect(sx + 9, sy + 5, 2, 1);
     }
     const held = self ? pl.held : pl.h;
-    if (held) {
+    if (held && !wave) {
       const hx = dir === 2 ? sx + 13 : dir === 1 ? sx + 4 : dir === 3 ? sx + 16 : sx + 2;
       const hy = sy + 18 + (sit ? 3 : 0);
       if (dir !== 3 || held === "balloon") drawHeld(v, held, hx, hy, this.time);
@@ -1940,7 +1944,9 @@ export class Game {
     const moving = self ? pl.moving : pl.m;
     const deer = animalSprite("reindeer", moving ? Math.floor((pl.anim || 0) * 0.8) % 2 : 0, left);
     v.drawImage(deer, X(pl.x) - Math.floor(deer.width / 2), Y(pl.y) - deer.height + 2);
-    const spr = getCharSprite(pl.look || this.profile.look, left ? 1 : 2, 0, true, false);
+    const es = emoteState(pl, this.time);
+    const wave = es && es.e === "wave" && es.t < 2.7 ? 1 + (Math.floor(es.t * 6) % 2) : 0;
+    const spr = getCharSprite(pl.look || this.profile.look, left ? 1 : 2, 0, true, false, wave);
     v.drawImage(spr, X(pl.x) - CAX + (left ? 2 : -2), Y(pl.y) - CAY - 13);
   }
 
@@ -2430,15 +2436,10 @@ export class Game {
           this.bitmap(ctx, BM.heart, hx, hy, Math.max(1, Math.round(u * (0.7 + (1 - Math.abs(0.5 - k)) * 0.5))), i % 2 ? "#ff5a8a" : "#e0304a", 1 - k * 0.8);
         }
         break;
-      case "wave": {
-        const ang = Math.sin(t * 12) * 0.5;
-        ctx.translate(x + z * 9, headY);
-        ctx.rotate(ang);
-        this.bitmap(ctx, BM.hand, 0, z * 2, u, "#f1c39e", fade);
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
+      case "wave":
+        // рукою махає сам персонаж — тут лише репліка
         this.bubble(ctx, "Привіт!", x, yTop, fs, false);
         break;
-      }
       case "laugh": {
         const letters = ["Х", "А", "-", "Х", "А"];
         letters.forEach((l, i) => {

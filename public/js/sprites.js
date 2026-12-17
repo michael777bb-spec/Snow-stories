@@ -23,7 +23,7 @@ function lookColors(look) {
 
 const AURORA_ROWS = ["#2fd6b5", "#36e0a0", "#4fe88a", "#5fd0c8", "#5aa8e8", "#7b7ee8", "#9a6fe0", "#b866d6", "#9a5cc8", "#7a52b8", "#5d46a0"];
 
-function drawCharInto(ctx, look, dir, frame, sit, skate) {
+function drawCharInto(ctx, look, dir, frame, sit, skate, wave = 0) {
   const c = lookColors(look);
   const bob = !sit && (frame === 1 || frame === 3) ? 1 : 0;
   const sy = sit ? 3 : 0;
@@ -121,10 +121,12 @@ function drawCharInto(ctx, look, dir, frame, sit, skate) {
   if (dir === 0 || dir === 3) {
     u(1, 10 + Math.max(0, sw), 2, 6, armC);
     u(1, 16 + Math.max(0, sw), 2, 1, mitt);
-    u(13, 10 + Math.max(0, -sw), 2, 6, armC);
-    u(13, 16 + Math.max(0, -sw), 2, 1, mitt);
+    if (!wave) {
+      u(13, 10 + Math.max(0, -sw), 2, 6, armC);
+      u(13, 16 + Math.max(0, -sw), 2, 1, mitt);
+      u(14, 10 + Math.max(0, -sw), 1, 6, shade(armC, -0.15));
+    }
     u(1, 10 + Math.max(0, sw), 1, 6, shade(armC, -0.15));
-    u(14, 10 + Math.max(0, -sw), 1, 6, shade(armC, -0.15));
   }
 
   // ----- шарф -----
@@ -276,8 +278,25 @@ function drawCharInto(ctx, look, dir, frame, sit, skate) {
     else if (dir === 2) { u(4, 4, 8, 1, "#222"); u(9, 4, 4, 3, "#222"); u(10, 5, 3, 1, "#ff9a3c"); u(10, 4, 3, 1, "#ffd23c"); }
   }
 
+  // помах рукою: піднята рука, два положення (wave = 1 / 2)
+  if (wave) {
+    const aL = isAurora ? "#9ff5e0" : coatL, aD = shade(armC, -0.15);
+    const seg = (x, y, w, h) => { u(x, y, w, h, armC); u(x, y, 1, h, aL); };
+    if (side) {
+      seg(8, 10, 3, 1); seg(11, 9, 2, 2);
+      if (wave === 1) { seg(13, 5, 2, 5); u(13, 3, 2, 2, mitt); u(12, 4, 1, 1, mitt); }
+      else { seg(13, 8, 2, 2); seg(14, 6, 2, 2); u(15, 4, 2, 2, mitt); u(14, 4, 1, 1, mitt); }
+    } else if (wave === 1) {
+      seg(13, 10, 2, 1); seg(14, 4, 2, 7); u(15, 4, 1, 7, aD);
+      u(14, 2, 2, 2, mitt); u(13, 3, 1, 1, mitt);
+    } else {
+      seg(13, 9, 2, 2); seg(14, 7, 2, 2); seg(15, 5, 2, 2);
+      u(16, 3, 2, 2, mitt); u(15, 3, 1, 1, mitt);
+    }
+  }
+
   // руки в профиль поверх тела
-  if (side) {
+  if (side && !wave) {
     const ax = 7 + sw;
     u(ax, 10, 2, 6, isAurora ? "#5aa8e8" : coatD);
     u(ax, 16, 2, 1, mitt);
@@ -307,8 +326,8 @@ function lookKey(look) {
   return [look.skin, look.hair, look.hairColor, look.hat, look.hatColor, look.coat, look.coatColor, look.scarf, look.pants, look.boots, look.glasses, look.g].join(",");
 }
 
-export function getCharSprite(look, dir, frame = 0, sit = false, skate = false) {
-  const key = lookKey(look) + "|" + dir + "|" + frame + "|" + (sit ? 1 : 0) + (skate ? 1 : 0);
+export function getCharSprite(look, dir, frame = 0, sit = false, skate = false, wave = 0) {
+  const key = lookKey(look) + "|" + dir + "|" + frame + "|" + (sit ? 1 : 0) + (skate ? 1 : 0) + "|" + wave;
   let c = cache.get(key);
   if (c) return c;
   if (cache.size > 1500) cache.clear();
@@ -316,12 +335,12 @@ export function getCharSprite(look, dir, frame = 0, sit = false, skate = false) 
   [c, ctx] = makeCanvas(CW, CH);
   if (dir === 1) {
     // влево — зеркальная копия вправо
-    const right = getCharSprite(look, 2, frame, sit, skate);
+    const right = getCharSprite(look, 2, frame, sit, skate, wave);
     ctx.translate(CW, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(right, 0, 0);
   } else {
-    drawCharInto(ctx, look, dir, frame, sit, skate);
+    drawCharInto(ctx, look, dir, frame, sit, skate, wave);
     outline(ctx);
   }
   cache.set(key, c);
