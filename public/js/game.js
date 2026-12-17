@@ -396,7 +396,8 @@ export class Game {
     for (const nn of this.npcs.get(this.sceneId) || []) {
       if (nn.hidden) continue;
       const d = dist(fx, fy + 4, nn.x, nn.y);
-      if (nn.talk && d < (nn.talk === "driver" ? 52 : 24)) consider({ kind: "talk", npc: nn }, d + 3);
+      // машиніст за дверима кабіни: з ним говорять від дверей (пріоритет над кріслами поруч)
+      if (nn.talk && d < (nn.talk === "driver" ? 84 : 24)) consider({ kind: "talk", npc: nn }, nn.talk === "driver" && p.x < 8 * TILE ? 0 : d + 3);
       if (nn.kind === "reindeer" && d < 20) consider({ kind: "ride", npc: nn }, d + 1);
       if (nn.kind === "husky" && d < 18 && !this.profile.pet) consider({ kind: "tame", npc: nn }, d + 1);
     }
@@ -655,46 +656,108 @@ export class Game {
     }
   }
 
-  // стіни вагона: вікна з краєвидом з обох боків, полиці з багажем, табло, туалет
+  // стіни вагона: заокруглений ніс із кабіною й лобовим склом, вікна з краєвидом з обох боків, полиці, табло, туалет
   drawTrainWalls(v, X, Y, t, hour) {
-    const map = this.map, W = map.w * TILE, by = (map.h - 1) * TILE;
-    const e = this.trainElapsed(), view = 100000 - this.trainDist(e);
+    const map = this.map, W = map.w * TILE, by = (map.h - 1) * TILE, H = map.h * TILE;
+    const e = this.trainElapsed(), dist = this.trainDist(e), view = 100000 - dist;
     const r = (x, y, w, h, c) => { v.fillStyle = c; v.fillRect(X(x), Y(y), w, h); };
-    // верхня стіна: світлі панелі й синя смуга з жовтою лінією внизу
-    r(16, 0, W - 32, 48, "#e3e7ee"); r(16, 0, W - 32, 3, "#c4cbd6");
-    for (let x = 16; x < W - 16; x += 32) r(x, 3, 1, 37, "#d0d6e0");
-    r(16, 40, W - 32, 8, "#2c4a9a"); r(16, 41, W - 32, 1, "#f0c544");
-    // вікна з краєвидом
-    for (const w of map.train.wins) {
-      r(w.x - 2, w.y - 2, w.w + 4, w.h + 4, "#8a92a0");
-      drawPanorama(v, X(w.x), Y(w.y), w.w, w.h, { t, hour, scroll: view + w.x, lift: 0.55, noSun: true });
-      r(w.x, w.y, 1, 1, "#8a92a0"); r(w.x + w.w - 1, w.y, 1, 1, "#8a92a0"); r(w.x, w.y + w.h - 1, 1, 1, "#8a92a0"); r(w.x + w.w - 1, w.y + w.h - 1, 1, 1, "#8a92a0");
-      v.fillStyle = "rgba(255,255,255,0.22)"; v.fillRect(X(w.x + 2), Y(w.y + 2), 1, w.h - 6);
-      // деякі шторки-ролети опущені наполовину
-      if ((w.x >> 4) % 3 === 1) { r(w.x, w.y, w.w, 7, "#c9d1dc"); r(w.x, w.y + 6, w.w, 1, "#8a92a0"); }
+    const CAB = 6 * TILE; // кабіна: x від 0 до стінки з дверима
+    // ---------- салон: верхня стіна ----------
+    r(CAB, 0, W - 16 - CAB, 48, "#e3e7ee"); r(CAB, 0, W - 16 - CAB, 3, "#c4cbd6");
+    for (let x = CAB; x < W - 16; x += 48) r(x, 3, 1, 37, "#d0d6e0");
+    r(CAB, 40, W - 16 - CAB, 8, "#2c4a9a"); r(CAB, 41, W - 16 - CAB, 1, "#f0c544");
+    // вікна: одне велике над кожною групою «крісло — столик — крісло»
+    for (const gx of map.train.groups) {
+      const wx = gx * TILE + 3, wy = 11, ww = 42, wh = 22;
+      r(wx - 2, wy - 2, ww + 4, wh + 4, "#8a92a0");
+      drawPanorama(v, X(wx), Y(wy), ww, wh, { t, hour, scroll: view + wx, lift: 0.55, noSun: true });
+      for (const [cx, cy] of [[wx, wy], [wx + ww - 1, wy], [wx, wy + wh - 1], [wx + ww - 1, wy + wh - 1]]) r(cx, cy, 1, 1, "#8a92a0");
+      v.fillStyle = "rgba(255,255,255,0.22)"; v.fillRect(X(wx + 3), Y(wy + 2), 1, wh - 6); v.fillRect(X(wx + 5), Y(wy + 2), 1, wh - 12);
+      if (gx % 2 === 0) { r(wx, wy, ww, 6, "#c9d1dc"); r(wx, wy + 5, ww, 1, "#8a92a0"); }
+      // полиця для багажу над групою
+      r(gx * TILE, 35, 48, 2, "#a0a8b4"); r(gx * TILE, 37, 48, 1, "#6e7684"); r(gx * TILE + 2, 35, 1, 7, "#6e7684"); r(gx * TILE + 45, 35, 1, 7, "#6e7684");
     }
-    // полиця для багажу над кріслами
-    r(5 * 16, 35, 14 * 16, 2, "#a0a8b4"); r(5 * 16, 37, 14 * 16, 1, "#6e7684");
-    for (let x = 5 * 16; x <= 19 * 16; x += 32) r(x, 35, 1, 7, "#6e7684");
-    const bags = [[5.3, 9, 5, "#d63c3c"], [6.6, 7, 4, "#3a3d48"], [8.2, 11, 6, "#4caf6a"], [11.4, 8, 5, "#e0793a"], [13.1, 10, 4, "#7b4fcf"], [16.2, 12, 6, "#3d7fd9"], [17.7, 7, 5, "#c9a27a"]];
+    const bags = [[7.2, 9, 5, "#d63c3c"], [8.6, 7, 4, "#3a3d48"], [10.3, 11, 6, "#4caf6a"], [13.4, 8, 5, "#e0793a"], [16.1, 10, 4, "#7b4fcf"], [17.3, 7, 6, "#3d7fd9"], [19.6, 12, 5, "#c9a27a"]];
     for (const [bx, bw, bh, c] of bags) { r(bx * 16, 35 - bh, bw, bh, c); r(bx * 16, 35 - bh, bw, 1, "rgba(255,255,255,0.35)"); r(bx * 16 + 2, 34 - bh, bw - 4, 1, "#3a3d48"); }
-    // табло над дверима в тамбур
-    r(19 * 16 - 26, 3, 68, 9, "#1b1d26"); r(19 * 16 - 25, 4, 66, 7, "#0b0c10");
-    // двері туалету й вогнегасник у тамбурі
-    r(22 * 16 + 1, 14, 13, 34, "#b8c0cc"); r(22 * 16 + 2, 15, 11, 32, "#c9d1dc"); r(22 * 16 + 11, 30, 1, 4, "#5a5f6a");
-    r(22 * 16 + 5, 18, 5, 5, "#2c4a9a"); r(22 * 16 + 6, 19, 1, 3, "#ffffff"); r(22 * 16 + 8, 19, 1, 3, "#ffffff");
-    r(20 * 16 + 11, 22, 3, 8, "#d63c3c"); r(20 * 16 + 11, 21, 3, 1, "#3a3d48");
-    // нижня стіна — інший бік вагона, теж із вікнами
-    r(16, by, W - 32, 16, "#cfd5df"); r(16, by, W - 32, 3, "#2c4a9a"); r(16, by + 1, W - 32, 1, "#f0c544");
-    for (let x = 5; x < 19; x++) {
-      if (x === 10 || x === 15) continue;
-      const wx = x * 16 + 2;
-      r(wx - 1, by + 4, 14, 11, "#8a92a0");
-      drawPanorama(v, X(wx), Y(by + 5), 12, 9, { t, hour, scroll: view * 1.3 + 40000 + wx, lift: 1, noSun: true });
+    // табло над дверима в тамбур, двері туалету, вогнегасник
+    r(22 * 16 - 26, 3, 68, 9, "#1b1d26"); r(22 * 16 - 25, 4, 66, 7, "#0b0c10");
+    r(25 * 16 + 1, 14, 13, 34, "#b8c0cc"); r(25 * 16 + 2, 15, 11, 32, "#c9d1dc"); r(25 * 16 + 11, 30, 1, 4, "#5a5f6a");
+    r(25 * 16 + 5, 18, 5, 5, "#2c4a9a"); r(25 * 16 + 6, 19, 1, 3, "#ffffff"); r(25 * 16 + 8, 19, 1, 3, "#ffffff");
+    r(23 * 16 + 11, 22, 3, 8, "#d63c3c"); r(23 * 16 + 11, 21, 3, 1, "#3a3d48");
+    // ---------- нижня стіна салону (інший бік вагона) ----------
+    r(CAB, by, W - 16 - CAB, 16, "#cfd5df"); r(CAB, by, W - 16 - CAB, 3, "#2c4a9a"); r(CAB, by + 1, W - 16 - CAB, 1, "#f0c544");
+    for (const gx of map.train.groups) {
+      const wx = gx * TILE + 4;
+      r(wx - 1, by + 4, 42, 11, "#8a92a0");
+      drawPanorama(v, X(wx), Y(by + 5), 40, 9, { t, hour, scroll: view * 1.3 + 40000 + wx, lift: 1, noSun: true });
     }
-    // вихідні двері
-    const dx = 21 * 16;
-    r(dx, by, 16, 16, "#9aa1ad"); r(dx + 1, by + 1, 14, 15, "#b8c0cc"); r(dx + 4, by + 3, 8, 6, "#5f86c0"); r(dx, by, 1, 16, "#f0c544"); r(dx + 15, by, 1, 16, "#f0c544");
+    const ex = 24 * 16;
+    r(ex, by, 16, 16, "#9aa1ad"); r(ex + 1, by + 1, 14, 15, "#b8c0cc"); r(ex + 4, by + 3, 8, 6, "#5f86c0"); r(ex, by, 1, 16, "#f0c544"); r(ex + 15, by, 1, 16, "#f0c544");
+
+    // ---------- кабіна в носі потяга ----------
+    // заокруглений корпус: ззовні — темрява, по контуру — синя обшивка з жовтою смугою
+    const R = 44;
+    const inset = (y) => (y < R ? R - Math.sqrt(R * R - (R - y) * (R - y)) : y > H - 1 - R ? R - Math.sqrt(Math.max(0, R * R - (y - (H - 1 - R)) ** 2)) : 0);
+    r(0, 0, CAB, 48, "#d8dde6"); r(0, by, CAB, 16, "#c9cfd9");
+    for (let y = 0; y < H; y++) {
+      const ix = Math.round(inset(y));
+      r(0, y, ix + 2, 1, "#07090f");
+      r(ix + 2, y, 6, 1, y > 40 && y < 46 ? "#f0c544" : "#1f3a7a");
+      r(ix + 8, y, 1, 1, "#4f7fd0");
+    }
+    // велике лобове скло з заокругленим краєм: видно колію попереду
+    const gx0 = 12, gx1 = CAB - 6, gy0 = 5, gy1 = 39, hz = gy0 + 17;
+    v.save();
+    v.beginPath();
+    const rr = 14;
+    v.moveTo(X(gx0 + rr), Y(gy0)); v.lineTo(X(gx1), Y(gy0)); v.lineTo(X(gx1), Y(gy1)); v.lineTo(X(gx0 + rr), Y(gy1));
+    v.quadraticCurveTo(X(gx0), Y(gy1), X(gx0), Y(gy1 - rr)); v.lineTo(X(gx0), Y(gy0 + rr)); v.quadraticCurveTo(X(gx0), Y(gy0), X(gx0 + rr), Y(gy0));
+    v.closePath(); v.clip();
+    drawPanorama(v, X(gx0), Y(gy0), gx1 - gx0, hz - gy0 + 2, { t, hour, scroll: 70000 + dist * 0.05, lift: 0.9, noSun: true });
+    const night = nightness(hour);
+    r(gx0, hz, gx1 - gx0, gy1 - hz, mix("#eef4fb", "#2a3760", night * 0.8));
+    // колія, що біжить назустріч
+    const cx = (gx0 + gx1) / 2;
+    for (let k = 0; k < 7; k++) {
+      const u = ((k + ((dist / 14) % 1)) / 7) ** 2, y = hz + (gy1 - hz) * u, hw = 2 + 22 * u;
+      r(cx - hw, y, hw * 2, Math.max(1, Math.round(u * 2)), mix("#6e5038", "#2a2030", night * 0.6));
+    }
+    for (let y = hz; y < gy1; y++) {
+      const u = (y - hz) / (gy1 - hz), hw = 1 + 15 * u;
+      r(cx - hw, y, 1, 1, "#8a92a0"); r(cx + hw, y, 1, 1, "#8a92a0");
+    }
+    // ялинки обабіч колії пропливають повз
+    for (let k = 0; k < 4; k++) {
+      const u = ((k + ((dist / 30) % 1)) / 4) ** 2, y = hz + (gy1 - hz) * u, s2 = 1 + Math.round(u * 5);
+      for (const side of [-1, 1]) {
+        const x = cx + side * (6 + 34 * u);
+        r(x - s2, y - s2 * 3, s2 * 2, s2 * 3, mix("#24704d", "#0f2a24", night * 0.7));
+      }
+    }
+    v.restore();
+    // рама, двірник і відблиск
+    v.strokeStyle = "#3a3d48"; v.lineWidth = 2; v.stroke();
+    v.fillStyle = "rgba(255,255,255,0.25)"; v.fillRect(X(gx0 + 18), Y(gy0 + 3), 2, 14); v.fillRect(X(gx0 + 22), Y(gy0 + 3), 1, 8);
+    const wp = Math.sin(t * 1.6) * 0.5;
+    v.strokeStyle = "#1b1d26"; v.lineWidth = 1; v.beginPath(); v.moveTo(X(cx + 4) + 0.5, Y(gy1 - 1) + 0.5); v.lineTo(X(cx + 4 + Math.sin(wp) * 20) + 0.5, Y(gy1 - 1 - Math.cos(wp) * 20) + 0.5); v.stroke();
+    // пульт уздовж лобового скла
+    for (let y = 48; y < by; y++) {
+      const ix = Math.round(inset(y)) + 9;
+      r(ix, y, 32 - ix, 1, "#3a3d48");
+    }
+    // боковини пульта в заокруглених кутах кабіни
+    for (const cy of [48, 112]) {
+      for (let j = 0; j < 16; j++) { const k = cy === 48 ? j : 15 - j; r(32, cy + j, Math.max(2, 16 - Math.round(k * 0.6)), 1, "#3a3d48"); }
+      r(34, cy + 5, 4, 4, "#1b1d26"); r(35, cy + 6, 2, 2, cy === 48 ? "#4caf6a" : "#f0c544");
+    }
+    r(16, 48, 32, 2, "#5a5f6a");
+    r(19, 54, 10, 10, "#0e1a10"); r(20, 55, 8, 8, "#2a8f4a"); for (let i = 0; i < 3; i++) r(21, 56 + i * 2, 6, 1, "#9dffc8");
+    r(19, 68, 10, 8, "#0e1424"); r(20, 69, 8, 6, "#3d7fd9"); r(21, 71, 5, 1, "#bfe3ff");
+    r(20, 80, 3, 3, "#d63c3c"); r(25, 80, 3, 3, "#f0c544"); r(20, 85, 3, 3, "#4caf6a");
+    r(26, 90, 2, 10, "#a0a8b4"); r(25, 89, 4, 2, "#d63c3c"); r(21, 92, 2, 8, "#a0a8b4"); r(20, 91, 4, 2, "#1b1d26");
+    r(19, 106, 10, 5, "#1b1d26"); r(20, 107, 3, 1, "#ff9a3c");
+    // нижня стіна кабіни з бічним віконцем
+    r(CAB - 34, by + 4, 22, 10, "#8a92a0"); r(CAB - 33, by + 5, 20, 8, "#5f86c0"); r(CAB - 31, by + 6, 2, 6, "#bfe3ff");
   }
 
   showTimetable() {
@@ -1665,7 +1728,7 @@ export class Game {
 
   // ---------- NPC ----------
   initNpcs(scene, map) {
-    const list = (map.npcSpawns || []).map((s, i) => ({ ...s, id: i, homeX: s.x, homeY: s.y, tx: s.x, ty: s.y, dir: 0, anim: 0, wait: Math.random() * 3, left: Math.random() < 0.5 }));
+    const list = (map.npcSpawns || []).map((s, i) => ({ ...s, id: i, homeX: s.x, homeY: s.y, tx: s.x, ty: s.y, dir: s.dir ?? 0, anim: 0, wait: Math.random() * 3, left: Math.random() < 0.5 }));
     this.npcs.set(scene, list);
   }
 
@@ -1674,6 +1737,7 @@ export class Game {
     const p = this.player;
     for (const n of list) {
       if (n.hidden) continue;
+      if (n.static && n.sit) continue;
       if (n.static) {
         const d = dist(n.x, n.y, p.x, p.y);
         n.dir = d < 64 ? (Math.abs(p.x - n.x) > Math.abs(p.y - n.y) ? (p.x < n.x ? 1 : 2) : p.y < n.y ? 3 : 0) : 0;
@@ -2057,7 +2121,7 @@ export class Game {
     const sortY = (pl, self) => { const bed = (self ? pl.sleep : pl.a === "sleep") && this.bedOf(pl, self); return bed ? bed.sortY + 0.1 : null; };
     if (!(this.cutscene && this.cutscene.type === "ride") && !p.lift) draw.push({ y: sortY(p, true) ?? p.y + (p.sit ? 8 : 0), pl: p, self: true });
     for (const r of this.remotes.values()) if (r.sc === this.sceneId && r.a !== "lift") draw.push({ y: sortY(r, false) ?? r.y + (r.a === "sit" || r.a === "situp" ? 8 : 0), pl: r });
-    for (const n of this.npcs.get(this.sceneId) || []) if (!n.hidden) draw.push({ y: n.y, npc: n });
+    for (const n of this.npcs.get(this.sceneId) || []) if (!n.hidden) draw.push({ y: n.y + (n.sit ? 8 : 0), npc: n });
     if (this.pet && !(this.cutscene && this.cutscene.type === "ride")) draw.push({ y: this.pet.y, pet: this.pet });
     for (const r of this.remotes.values()) if (r.petSt && r.sc === this.sceneId) draw.push({ y: r.petSt.y, pet: r.petSt });
     const shelterPet = this.shelterPet();
@@ -2336,7 +2400,7 @@ export class Game {
   drawNpc(v, n, X, Y) {
     if (n.hidden) return;
     if (n.kind === "person") {
-      const spr = getCharSprite(n.look, n.dir || 0, 0, false, false);
+      const spr = getCharSprite(n.look, n.dir || 0, 0, !!n.sit, false);
       v.drawImage(spr, X(n.x) - CAX, Y(n.y) - CAY);
       return;
     }
@@ -2470,7 +2534,8 @@ export class Game {
     }
     if (map.track && this.sceneId === "out") lights.push({ x: map.track.x, y: this.monorailPos() + 20, r: 40, c: "255,220,150", night: true });
     if (map.interior === "train") {
-      for (let x = 2.5 * TILE; x < map.w * TILE; x += 4 * TILE) lights.push({ x, y: 5 * TILE, r: 62, c: "235,242,255" });
+      for (let x = 8.5 * TILE; x < map.w * TILE; x += 3 * TILE) lights.push({ x, y: 5 * TILE, r: 54, c: "235,242,255" });
+      lights.push({ x: 3 * TILE, y: 5 * TILE, r: 46, c: "190,230,255" }); // кабіна: світло приладів
     } else if (interior && map.interior !== "house" && map.interior !== "kota") {
       const cw = map.w * TILE;
       for (const fx of [0.3, 0.7]) lights.push({ x: cw * fx, y: 4.5 * TILE, r: 90, c: "255,226,170" });
@@ -2753,7 +2818,7 @@ export class Game {
       const left = Math.max(0, Math.ceil(e < 0 ? -e : TRAIN.ride - e));
       const mm = String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
       const msgs = [`→ ${dest}`, e < 0 ? `ВІДПР. ${mm}` : `${sp} КМ/ГОД`, e < 0 ? "ЛАСКАВО ПРОСИМО" : `ПРИБ. ${mm}`];
-      this.text(ctx, msgs[Math.floor(this.time / 2.5) % msgs.length], SX(19 * 16 + 8), SY(10.5), fs * 0.7, "#ffae3c", "center", "rgba(0,0,0,0)");
+      this.text(ctx, msgs[Math.floor(this.time / 2.5) % msgs.length], SX(22 * 16 + 8), SY(10.5), fs * 0.7, "#ffae3c", "center", "rgba(0,0,0,0)");
     }
     // имена, профессии и пузыри (свою табличку рисуем последней — поверх)
     for (const { pl, name, self, look, role } of people.slice().reverse()) {

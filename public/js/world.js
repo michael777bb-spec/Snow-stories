@@ -3,7 +3,7 @@ import { TILE, hash2, rng, shade, mix, makeCanvas } from "./util.js";
 
 export const T = {
   SNOW: 0, PATH: 1, ICE: 2, ROCK: 3, WOOD: 4, PLAZA: 5, SKY: 6, WALL: 7, STAIRS: 8,
-  HIDE: 9, CHECKER: 10, DOOR: 11, BORDER: 12, DEEP: 13, PISTE: 14, TRAIL: 15, RAIL: 16, PLATFORM: 17, TFLOOR: 18, TCARPET: 19,
+  HIDE: 9, CHECKER: 10, DOOR: 11, BORDER: 12, DEEP: 13, PISTE: 14, TRAIL: 15, RAIL: 16, PLATFORM: 17, TFLOOR: 18, TCARPET: 19, TCAB: 20,
 };
 const SOLID_TILES = new Set([T.ROCK, T.SKY, T.WALL, T.BORDER, T.DEEP, T.RAIL]);
 
@@ -1496,16 +1496,16 @@ function lanternPostSprite() {
 
 // ---------- вагон потяга ----------
 // крісло вагона збоку: face "left" — спинка праворуч (сидять обличчям ліворуч, за ходом руху)
-function trainSeatSprite(face) {
+function trainSeatSprite(face, driver) {
   const [c, ctx] = makeCanvas(16, 30);
   const p = P(ctx), o = 14;
-  const U = "#2c4a9a", UL = "#4f7fd0", UD = "#1f3570";
+  const U = driver ? "#3a3d48" : "#2c4a9a", UL = driver ? "#5d6370" : "#4f7fd0", UD = driver ? "#24262e" : "#1f3570";
   const R = face === "right";
   const bx = R ? 1 : 10; // спинка
   p(4, o + 9, 8, 5, "#3a3d48"); p(3, o + 13, 10, 1, "#2a2d38");               // опора
   p(2, o + 1, 12, 8, U); p(2, o + 1, 12, 2, UL); p(2, o + 8, 12, 1, UD);       // сидіння
   p(bx, o - 12, 5, 21, U); p(bx + (R ? 0 : 4), o - 12, 1, 21, UD); p(bx + (R ? 4 : 0), o - 12, 1, 21, UL);
-  p(bx, o - 13, 5, 7, "#f2f2f2"); p(bx, o - 7, 5, 1, "#c8ced8");            // білий чохол підголівника
+  if (!driver) { p(bx, o - 13, 5, 7, "#f2f2f2"); p(bx, o - 7, 5, 1, "#c8ced8"); } // білий чохол підголівника
   p(bx + 2, o - 11, 1, 1, "#f0c544");
   p(R ? 6 : 1, o - 1, 9, 2, "#8a8f99");                                       // підлокітник
   return outlineCanvas(c);
@@ -1525,7 +1525,12 @@ function trainTableSprite() {
 function trainPanelSprite(glass) {
   const [c, ctx] = makeCanvas(16, 42);
   const p = P(ctx);
-  if (glass) { p(6, 2, 4, 38, "#9fc3ef"); p(6, 2, 1, 38, "#dff0ff"); p(9, 2, 1, 38, "#7aa0cf"); p(6, 2, 4, 2, "#8a8f99"); p(6, 38, 4, 2, "#8a8f99"); }
+  if (glass === 2) {
+    // зачинені двері кабіни машиніста: віконце, ручка, червона табличка
+    p(5, 1, 6, 40, "#b8c0cc"); p(5, 1, 1, 40, "#e4e8ee"); p(10, 1, 1, 40, "#8a92a0");
+    p(6, 6, 4, 9, "#5f86c0"); p(6, 6, 1, 9, "#bfe3ff"); p(6, 18, 4, 4, "#d63c3c"); p(7, 19, 2, 1, "#ffffff");
+    p(9, 25, 2, 3, "#3a3d48");
+  } else if (glass) { p(6, 2, 4, 38, "#9fc3ef"); p(6, 2, 1, 38, "#dff0ff"); p(9, 2, 1, 38, "#7aa0cf"); p(6, 2, 4, 2, "#8a8f99"); p(6, 38, 4, 2, "#8a8f99"); }
   else { p(6, 2, 4, 38, "#d2d8e2"); p(6, 2, 1, 38, "#eef2f8"); p(9, 2, 1, 38, "#aab2c0"); p(6, 26, 4, 2, "#2c4a9a"); }
   return outlineCanvas(c);
 }
@@ -1622,9 +1627,9 @@ export const OBJ = {
   lanternpost: { fp: [1, 1], spr: () => cached("lanternpost", lanternPostSprite), light: (o) => [{ x: o.px + 11, y: o.py - 10, r: 46, c: "255,200,110", night: true }] },
   railh: { fp: [1, 1], spr: () => cached("railh", () => railSprite(false)) },
   railv: { fp: [1, 1], spr: () => cached("railv", () => railSprite(true)) },
-  tseat: { fp: [1, 1], sit: true, spr: (o) => cached("tseat" + o.face, () => trainSeatSprite(o.face)) },
+  tseat: { fp: [1, 1], sit: true, spr: (o) => cached("tseat" + o.face + (o.v || 0), () => trainSeatSprite(o.face, !!o.v)) },
   ttable: { fp: [1, 2], spr: () => cached("ttable", trainTableSprite) },
-  tpanel: { fp: [1, 1], spr: (o) => cached("tpanel" + (o.v || 0), () => trainPanelSprite(!!o.v)) },
+  tpanel: { fp: [1, 1], spr: (o) => cached("tpanel" + (o.v || 0), () => trainPanelSprite(o.v || 0)) },
   tdoor: { fp: [1, 1], nosolid: true, spr: () => cached("tdoor", trainDoorSprite) },
   ttitan: { fp: [1, 1], spr: () => cached("ttitan", titanSprite) },
   tcontrol: { fp: [1, 4], spr: () => cached("tcontrol", trainControlSprite) },
@@ -1918,6 +1923,12 @@ export function renderGround(map) {
           for (let i = 0; i < 5; i++) p(X + Math.floor(h(40 + i) * 15), Y + Math.floor(h(50 + i) * 15), 1, 1, h(60 + i) < 0.5 ? "#99a1ae" : "#7d8593");
           if (x % 2 === 0) p(X, Y, 1, 16, "#7f8795");
           if (get(x, y - 1) === T.WALL) p(X, Y, 16, 2, "#5d6472");
+          break;
+        }
+        case T.TCAB: {
+          // підлога кабіни: рифлений темний метал
+          p(X, Y, 16, 16, "#4a4f5c");
+          for (let j = 0; j < 16; j += 4) for (let i = (j / 4) % 2 ? 2 : 0; i < 16; i += 4) p(X + i, Y + j, 2, 1, "#5d6370");
           break;
         }
         case T.TCARPET: {
