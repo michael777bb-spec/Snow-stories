@@ -443,7 +443,7 @@ export class Game {
     p.sit = { o, back, face };
     sfx("sit");
     p.x = sx;
-    p.y = face === "up" ? o.py + o.fh * 16 - 10 : face === "down" ? o.py + o.fh * 16 - 3 : o.py + o.fh * 16 - 4;
+    p.y = face === "up" ? o.py + o.fh * 16 - 7 : face === "down" ? o.py + o.fh * 16 - 3 : o.py + o.fh * 16 - 4;
     p.dir = { down: 0, left: 1, right: 2, up: 3 }[face];
     p.vx = p.vy = 0; p.moving = false;
   }
@@ -1644,8 +1644,8 @@ export class Game {
     const draw = [];
     for (const o of this.visibleObjects(8)) if (!OBJ[o.type].flat) draw.push({ y: o.sortY, o });
     const fishing = this.jobs.fishing;
-    if (!(this.cutscene && this.cutscene.type === "ride") && !p.lift) draw.push({ y: p.y + (p.sit ? (p.sit.face === "up" ? -14 : 8) : 0), pl: p, self: true });
-    for (const r of this.remotes.values()) if (r.sc === this.sceneId && r.a !== "lift") draw.push({ y: r.y + (r.a === "sit" ? 8 : r.a === "situp" ? -14 : 0), pl: r });
+    if (!(this.cutscene && this.cutscene.type === "ride") && !p.lift) draw.push({ y: p.y + (p.sit ? 8 : 0), pl: p, self: true });
+    for (const r of this.remotes.values()) if (r.sc === this.sceneId && r.a !== "lift") draw.push({ y: r.y + (r.a === "sit" || r.a === "situp" ? 8 : 0), pl: r });
     for (const n of this.npcs.get(this.sceneId) || []) if (!n.hidden) draw.push({ y: n.y, npc: n });
     if (this.pet && !(this.cutscene && this.cutscene.type === "ride")) draw.push({ y: this.pet.y, pet: this.pet });
     for (const r of this.remotes.values()) if (r.petSt && r.sc === this.sceneId) draw.push({ y: r.petSt.y, pet: r.petSt });
@@ -1659,6 +1659,10 @@ export class Game {
       else if (d.npc) this.drawNpc(v, d.npc, X, Y);
       else if (d.pet) this.drawPet(v, d.pet, X, Y);
     }
+    // сидячих гравців видно навіть крізь те, що стоїть перед ними (напівпрозорий силует)
+    v.globalAlpha = 0.5;
+    for (const d of draw) if (d.pl && (d.self ? d.pl.sit : d.pl.a === "sit" || d.pl.a === "situp")) this.drawPerson(v, d.pl, X, Y, d.self);
+    v.globalAlpha = 1;
     this.drawLift(v, X, Y);
 
     // поплавок
