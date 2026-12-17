@@ -804,3 +804,4 @@ body.building .joy { left: calc(80px + var(--safe-l)) !important; top: calc(100%
   .build-head .btn.small { padding: 4px 6px 5px; font-size: 7px; }
   .build-head > img.pi { display: none; }
 }
+.pet-btn:disabled { opacity: 0.38; filter: grayscale(0.7); cursor: not-allowed; }

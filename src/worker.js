@@ -263,7 +263,8 @@ export class GameRoom extends DurableObject {
         s.a = str(msg.a, 12);
         s.h = str(msg.h, 16);
         s.r = str(msg.r, 12);
-        this.broadcast({ t: "s", id: s.id, x: s.x, y: s.y, d: s.d, m: s.m, sc: s.sc, a: s.a, h: s.h, r: s.r }, s);
+        s.ps = Array.isArray(msg.ps) ? [num(msg.ps[0], 0, 5000), num(msg.ps[1], 0, 5000)] : 0;
+        this.broadcast({ t: "s", id: s.id, x: s.x, y: s.y, d: s.d, m: s.m, sc: s.sc, a: s.a, h: s.h, r: s.r, ps: s.ps }, s);
         break;
       }
       case "chat": {

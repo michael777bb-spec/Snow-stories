@@ -411,7 +411,7 @@ export class Game {
       case "lift": this.startLift(it.dir); break;
       case "ride": this.mountDeer(it.npc); break;
       case "tame": this.ui.openTame((name) => this.tamePet(name)); break;
-      case "petpet": this.ui.openPetMenu((a) => this.petAction(a)); break;
+      case "petpet": this.ui.openPetMenu((a) => this.petAction(a), this.petSitting()); break;
       case "shelter": this.shelterAction(); break;
       case "sleep": this.sleep(); break;
       case "pile": this.jobs.shovel = { pile: it.pile, t: 0 }; break;
@@ -621,8 +621,11 @@ export class Game {
   }
 
   // ---------- ігри з хаскі ----------
+  petSitting() { return this.pet?.act?.a === "sit"; }
+
   petAction(a) {
     if (!this.pet) return;
+    if (this.petSitting() && !["stand", "pet", "treat", "sit"].includes(a)) { this.ui.toast(`${this.profile.pet?.name || "Хаскі"} сидить. Спершу скажіть «Встати!»`); return; }
     if (a === "treat") {
       const food = ["cookie", "bun", "croissant", "donut", "pancakes"].find((id) => (this.profile.inv[id] || 0) > 0);
       if (!food) { this.ui.toast("Потрібні ласощі з кафе: пряник, булочка, круасан чи пончик"); return; }
@@ -635,10 +638,18 @@ export class Game {
   startPetAct(pet, owner, dir, a) {
     const t = this.time;
     const near = owner === this.player ? 1 : this.hearVol(owner.x, owner.y);
+    const wasSit = pet.act?.a === "sit";
+    if (wasSit && (a === "pet" || a === "treat")) {
+      pet.emote = t + 2.5;
+      if (a === "treat") pet.say = { text: "Ням!", until: t + 1.6 };
+      sfx(a === "pet" ? "e_heart" : "bark", near);
+      return;
+    }
     pet.act = { a, t0: t };
     if (a === "pet") { pet.emote = t + 2.5; pet.act = null; sfx("e_heart", near); return; }
     if (a === "treat") { pet.emote = t + 2.5; pet.say = { text: "Ням!", until: t + 1.6 }; pet.act = { a: "spin", t0: t, until: t + 1.2 }; sfx("bark", near); return; }
-    if (a === "sit") { pet.act.until = t + 6; pet.say = { text: "Гав!", until: t + 1 }; sfx("bark", near); return; }
+    if (a === "sit") { pet.say = { text: "Гав!", until: t + 1 }; sfx("bark", near); return; } // сидить, доки не скажуть «Встати!»
+    if (a === "stand") { pet.act = null; pet.hop = 0; pet.emote = t + 1.5; pet.say = { text: "Гав-гав!", until: t + 1.2 }; sfx("bark", near); return; }
     if (a === "spin") { pet.act.until = t + 1.5; return; }
     if (a === "jump") { pet.act.until = t + 1.6; pet.emote = t + 1.6; sfx("bark", near); return; }
     if (a === "fetch") {
@@ -1485,6 +1496,12 @@ export class Game {
         if (!r) return;
         if (r.sc !== m.sc) { r.x = m.x; r.y = m.y; }
         r.tx = m.x; r.ty = m.y; r.d = m.d; r.m = m.m; r.sc = m.sc; r.a = m.a; r.h = m.h; r.r = m.r;
+        // хаскі сидить, доки господар не скаже «Встати!» (видно й тим, хто зайшов пізніше)
+        if (r.petSt) {
+          const sitting = r.petSt.act?.a === "sit";
+          if (m.ps && !sitting) { r.petSt.x = m.ps[0]; r.petSt.y = m.ps[1]; r.petSt.act = { a: "sit", t0: this.time }; }
+          else if (!m.ps && sitting) r.petSt.act = null;
+        }
         break;
       }
       case "look": {
@@ -1591,6 +1608,7 @@ export class Game {
     const p = this.player;
     const sc = this.cutscene?.type === "ride" ? "ride" : this.sceneId;
     const st = { x: Math.round(p.x), y: Math.round(p.y), d: p.dir, m: p.moving ? 1 : 0, sc, a: p.lift ? "lift" : p.ride ? p.ride.gear : p.mount ? "deer" : p.sit ? (p.sit.face === "up" ? "situp" : "sit") : this.jobs.fishing ? "fish" : "", h: p.held || "", r: this.roleId() };
+    if (this.petSitting()) st.ps = [Math.round(this.pet.x), Math.round(this.pet.y)];
     const key = JSON.stringify(st);
     const now = this.time;
     if ((key !== this.lastSentKey && now - this.lastSend > 0.09) || now - this.lastSend > 2) {

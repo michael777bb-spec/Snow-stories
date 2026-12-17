@@ -903,20 +903,23 @@ export class UI {
   }
 
   // ігри з хаскі
-  openPetMenu(onPick) {
+  openPetMenu(onPick, sitting = false) {
     const pt = this.profile.pet;
     if (!pt) return;
-    const acts = [["pet", "heart", "Погладити"], ["fetch", "snowball", "Кинути паличку"], ["sit", "star", "Сидіти!"], ["spin", "smile", "Покрутитися"], ["jump", "run", "Стрибнути"], ["treat", "coin", "Ласощі"]];
+    // «Сидіти!» ↔ «Встати!»: поки хаскі сидить, активні ігри недоступні
+    const acts = [["pet", "heart", "Погладити"], ["fetch", "snowball", "Кинути паличку"], sitting ? ["stand", "run", "Встати!"] : ["sit", "star", "Сидіти!"], ["spin", "smile", "Покрутитися"], ["jump", "run", "Стрибнути"], ["treat", "coin", "Ласощі"]];
+    const busy = ["fetch", "spin", "jump"];
     this.openModal(`Грати з ${pt.name}`, (b) => {
       b.innerHTML = "";
       const grid = el("div", "pet-grid");
       for (const [a, icon, label] of acts) {
-        const bt = el("button", "btn pet-btn", `${ico(icon)}<span>${label}</span>`);
+        const bt = el("button", "btn pet-btn" + (a === "stand" ? " green" : ""), `${ico(icon)}<span>${label}</span>`);
+        if (sitting && busy.includes(a)) bt.disabled = true;
         bt.onclick = () => { this.closeModal(); onPick(a); };
         grid.appendChild(bt);
       }
       b.appendChild(grid);
-      b.appendChild(el("div", "hint", "Ласощі — пряник, булочка, круасан чи пончик з кафе. Паличка летить туди, куди ви дивитеся."));
+      b.appendChild(el("div", "hint", sitting ? `${escapeHtml(pt.name)} сидить і чекає. Скажіть «Встати!», щоб знову гратися й гуляти разом.` : "«Сидіти!» — хаскі сидітиме на місці, доки ви не скажете «Встати!». Ласощі — пряник, булочка, круасан чи пончик з кафе. Паличка летить туди, куди ви дивитеся."));
     }, { icon: "smile", cls: "small-modal" });
   }
 
