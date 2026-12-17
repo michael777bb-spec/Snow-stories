@@ -19,9 +19,15 @@ let game = null, net = null, rooms = null, menuAnim = 0, editor = null;
 // ---------- фон меню ----------
 const bg = $("#menu-bg");
 const [bgView, bgCtx] = makeCanvas(320, 180);
+let menuLast = 0;
+const COARSE = matchMedia("(pointer: coarse)").matches;
 function animMenu() {
   if ($("#menu").classList.contains("hidden")) return;
-  const t = performance.now() / 1000;
+  const now = performance.now();
+  // на телефонах фон меню оновлюємо 30 разів на секунду
+  if (COARSE && now - menuLast < 30) { menuAnim = requestAnimationFrame(animMenu); return; }
+  menuLast = now;
+  const t = now / 1000;
   const W = Math.ceil(320 * (innerWidth / innerHeight) / (16 / 9));
   if (bgView.width !== W) bgView.width = W;
   drawPanorama(bgCtx, 0, 0, bgView.width, 180, { t, hour: gameHour(), scroll: t * 8, lift: 0.7 });
@@ -31,7 +37,7 @@ function animMenu() {
     const y = ((i * 53.1 + t * (10 + (i % 7) * 3)) % 180);
     bgCtx.fillRect(Math.floor(x), Math.floor(y), i % 9 === 0 ? 2 : 1, i % 9 === 0 ? 2 : 1);
   }
-  bg.width = bgView.width; bg.height = 180;
+  if (bg.width !== bgView.width || bg.height !== 180) { bg.width = bgView.width; bg.height = 180; }
   bg.getContext("2d").drawImage(bgView, 0, 0);
   menuAnim = requestAnimationFrame(animMenu);
 }

@@ -291,6 +291,12 @@ export class CharEditor {
   anim() {
     if (!this.canvas.isConnected && this._started) return;
     this._started = true;
+    // меню сховане (йде гра) — не малюємо, лише зрідка перевіряємо, чи воно повернулося
+    if (!this.canvas.offsetParent) { setTimeout(() => this.anim(), 400); return; }
+    // на телефонах вистачає 30 кадрів/с
+    const now = performance.now();
+    if (COARSE && now - (this._last || 0) < 30) { requestAnimationFrame(() => this.anim()); return; }
+    this._last = now;
     this.fitStage();
     const ctx = this.canvas.getContext("2d");
     ctx.imageSmoothingEnabled = false;
@@ -710,7 +716,23 @@ export class UI {
           <p>${ico("hand")} <b>Подарунки:</b> у рюкзаку виберіть предмет → «Подарувати», у гаманці — «Передати сніжинки». Гравець має стояти поруч.</p>
           <p>${ico("house")} <b>Будинки:</b> підійдіть до вільного будинку й натисніть E. Усередині — «Облаштувати». Коли ви виходите з гри, будинок звільняється, а ваша обстановка переїде в наступний.</p>
           <p>${ico("moon")} <b>Сон:</b> увечері, із заходом сонця (з 16:30), або вночі ляжте в ліжко (своє чи в гостях, E). Якщо спить більшість гравців карти, ніч минає і для всіх настає ранок 07:00.</p>
+          <div class="perf-row"><b>${ico("star")} Графіка:</b> <span class="perf-btns"></span></div>
         </div>`;
+      // економний режим: 30 кадрів/с і менша роздільність — телефон менше гріється й довше тримає заряд
+      const g = this.game, box = b.querySelector(".perf-btns");
+      if (g && box) {
+        const draw = () => {
+          box.innerHTML = "";
+          for (const [m, t, hint] of [["eco", "Економна", "30 кадрів/с — менше навантаження й заряду"], ["smooth", "Плавна", "60 кадрів/с — плавніше, але гріє телефон"]]) {
+            const bt = el("button", "btn small" + ((g.eco ? "eco" : "smooth") === m ? " green" : ""), t);
+            bt.title = hint;
+            bt.onclick = () => { g.setPerf(m); draw(); this.toast(m === "eco" ? "Економна графіка: 30 кадрів/с" : "Плавна графіка: 60 кадрів/с"); };
+            box.appendChild(bt);
+          }
+          box.appendChild(el("span", "hint", g.eco ? "менше навантаження на телефон" : "плавніше, але більше навантаження"));
+        };
+        draw();
+      }
     }, { icon: "help", cls: "help-modal" });
   }
 
@@ -1430,6 +1452,8 @@ export class UI {
     fitJoy();
   }
 }
+
+const COARSE = matchMedia("(pointer: coarse)").matches;
 
 function shortPrompt(s) {
   s = String(s || "");

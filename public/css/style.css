@@ -806,3 +806,5 @@ body.building .joy-zone, body.building .joy { display: none !important; }
 .pet-btn:disabled { opacity: 0.38; filter: grayscale(0.7); cursor: not-allowed; }
 .furn-cats { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .furn-cats .btn.on { background: linear-gradient(#ffe48a, #f0c544); color: #2a1d0e; }
+.perf-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 2px dashed rgba(159,216,255,.25); }
+.perf-btns { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }

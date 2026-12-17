@@ -25,6 +25,30 @@ const BM = {
   star: ["   X   ", "  XXX  ", "XXXXXXX", " XXXXX ", " XX XX ", "X     X"],
   flake: ["X  X  X", " X X X ", "  XXX  ", "XXXXXXX", "  XXX  ", " X X X ", "X  X  X"],
 };
+// шрифт Arcade уже завантажено? (до того таблички не кешуємо)
+let FONTS_OK = !document.fonts;
+function fontsReady() {
+  if (!FONTS_OK && document.fonts.status === "loaded" && document.fonts.check("8px Arcade")) FONTS_OK = true;
+  return FONTS_OK;
+}
+
+// готові «плями світла» (радіальний градієнт) — малюються з globalAlpha замість нового градієнта щокадру
+const LIGHT_SPR = new Map();
+function lightSprite(c, r, halo) {
+  const key = c + "|" + r + "|" + halo;
+  let s = LIGHT_SPR.get(key);
+  if (s) return s;
+  if (LIGHT_SPR.size > 300) LIGHT_SPR.clear();
+  const [cv, x] = makeCanvas(r * 2, r * 2);
+  const g = x.createRadialGradient(r, r, 0, r, r, r);
+  g.addColorStop(0, `rgba(${c},1)`);
+  if (!halo) g.addColorStop(0.45, `rgba(${c},0.55)`);
+  g.addColorStop(1, `rgba(${c},0)`);
+  x.fillStyle = g; x.fillRect(0, 0, r * 2, r * 2);
+  LIGHT_SPR.set(key, cv);
+  return cv;
+}
+
 function emoteState(pl, now) {
   const em = pl.emote;
   if (!em || now >= em.until) return null;
@@ -35,6 +59,7 @@ export class Game {
   constructor({ canvas, ui, profile, mapId, net, outdoor }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
+    this.eco = Game.perfMode() === "eco";
     this.ui = ui;
     this.profile = profile;
     this.mapId = mapId;
@@ -113,9 +138,22 @@ export class Game {
     window.removeEventListener("blur", this._blur);
   }
 
+  // ---------- економний режим для телефонів ----------
+  // eco: 30 кадрів/с і менша роздільність полотна (піксель-арт однаково чіткий), батарея та процесор відпочивають
+  static perfMode() {
+    const v = localStorage.getItem("snow.perf");
+    if (v === "eco" || v === "smooth") return v;
+    return matchMedia("(pointer: coarse)").matches ? "eco" : "smooth";
+  }
+  setPerf(mode) {
+    localStorage.setItem("snow.perf", mode);
+    this.eco = mode === "eco";
+    this.resize();
+  }
+
   // ---------- размеры ----------
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, this.eco ? 1.5 : 2);
     const w = Math.floor(window.innerWidth * dpr), h = Math.floor(window.innerHeight * dpr);
     this.canvas.width = w; this.canvas.height = h;
     this.dpr = dpr;
@@ -174,6 +212,8 @@ export class Game {
   // ---------- главный цикл ----------
   tick(now) {
     if (!this.running) return;
+    // економний режим: не частіше 30 разів на секунду
+    if (this.eco && now - this.last < 1000 / 30 - 4) { this._raf = requestAnimationFrame((t) => this.tick(t)); return; }
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     try {
@@ -1738,9 +1778,20 @@ export class Game {
 
   // ======================= ОТРИСОВКА =======================
   visibleObjects(margin = 0) {
+    // один прохід по всіх об'єктах за кадр (із запасом 90), далі лише фільтруємо
+    const objs = this.sceneObjects();
+    const key = this.camX + "," + this.camY + "," + this.vw + "," + this.vh + "," + objs.length;
+    if (this._visKey !== key || this._visObjs !== objs) {
+      this._visKey = key; this._visObjs = objs;
+      const M = 90, X0 = this.camX - M, Y0 = this.camY - M, X1 = this.camX + this.vw + M, Y1 = this.camY + this.vh + M;
+      const list = [];
+      for (const o of objs) { const s = o.sprite; if (!(o.sx + s.width < X0 || o.sx > X1 || o.sy + s.height < Y0 || o.sy > Y1)) list.push(o); }
+      this._vis = list;
+    }
+    if (margin >= 90) return this._vis;
     const x0 = this.camX - margin, y0 = this.camY - margin, x1 = this.camX + this.vw + margin, y1 = this.camY + this.vh + margin;
     const out = [];
-    for (const o of this.sceneObjects()) {
+    for (const o of this._vis) {
       const s = o.sprite;
       if (o.sx + s.width < x0 || o.sx > x1 || o.sy + s.height < y0 || o.sy > y1) continue;
       out.push(o);
@@ -2278,12 +2329,10 @@ export class Game {
         const x = X(l.x), y = Y(l.y);
         if (x < -r || y < -r || x > this.vw + r || y > this.vh + r) continue;
         const a = l.self ? 0.5 * k : 0.78 * k;
-        const g = L.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, `rgba(${l.c},${a})`);
-        g.addColorStop(0.45, `rgba(${l.c},${a * 0.55})`);
-        g.addColorStop(1, `rgba(${l.c},0)`);
-        L.fillStyle = g;
-        L.fillRect(x - r, y - r, r * 2, r * 2);
+        const rr = Math.max(2, Math.round(r));
+        L.globalAlpha = Math.min(1, a);
+        L.drawImage(lightSprite(l.c, rr, 0), x - rr, y - rr);
+        L.globalAlpha = 1;
       }
       v.globalCompositeOperation = "multiply";
       v.drawImage(this.light, 0, 0);
@@ -2293,11 +2342,10 @@ export class Game {
         if (l.blink !== undefined && (Math.floor(t * 2 + l.blink * 0.7) % 3) === 0) continue;
         const x = X(l.x), y = Y(l.y), r = l.r * 0.45;
         if (x < -r || y < -r || x > this.vw + r || y > this.vh + r) continue;
-        const g = v.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, `rgba(${l.c},${0.35 * k})`);
-        g.addColorStop(1, `rgba(${l.c},0)`);
-        v.fillStyle = g;
-        v.fillRect(x - r, y - r, r * 2, r * 2);
+        const rr = Math.max(2, Math.round(r));
+        v.globalAlpha = Math.min(1, 0.35 * k);
+        v.drawImage(lightSprite(l.c, rr, 1), x - rr, y - rr);
+        v.globalAlpha = 1;
       }
     }
     // отблеск северного сияния
@@ -2345,7 +2393,35 @@ export class Game {
   }
 
   // табличка с именем; возвращает верхнюю границу (для пузырей)
+  // табличка з іменем: малюємо один раз у маленьке полотно, далі лише копіюємо
   nameplate(ctx, x, yBottom, name, o = {}) {
+    if ((o.role && ROLES[o.role]) || !fontsReady()) return this.nameplateRaw(ctx, x, yBottom, name, o);
+    const k = this.fontUnit(), u = k;
+    const key = [name, k, o.self ? 1 : 0, o.npc ? 1 : 0, o.look ? o.look.g || "m" : "-"].join("|");
+    this._plates = this._plates || new Map();
+    let pl = this._plates.get(key);
+    if (!pl) {
+      if (this._plates.size > 200) this._plates.clear();
+      const pad = 4 * u, W = 400 * u, H = 40 * u;
+      const [c, cx] = makeCanvas(W, H);
+      const top = this.nameplateRaw(cx, W / 2, H - pad, name, { ...o, alpha: 1 });
+      // обрізаємо зайве
+      const img = cx.getImageData(0, 0, W, H).data;
+      let minX = W, maxX = 0, minY = H;
+      for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) if (img[(yy * W + xx) * 4 + 3]) { if (xx < minX) minX = xx; if (xx > maxX) maxX = xx; if (yy < minY) minY = yy; }
+      const [c2, x2] = makeCanvas(Math.max(1, maxX - minX + 1), Math.max(1, H - minY));
+      x2.drawImage(c, -minX, -minY);
+      pl = { c: c2, ox: minX - W / 2, oy: minY - (H - pad), top: top - (H - pad) };
+      this._plates.set(key, pl);
+    }
+    const a = o.alpha ?? 1;
+    if (a < 1) ctx.globalAlpha = a;
+    ctx.drawImage(pl.c, Math.round(x + pl.ox), Math.round(yBottom + pl.oy));
+    if (a < 1) ctx.globalAlpha = 1;
+    return Math.round(yBottom) + pl.top;
+  }
+
+  nameplateRaw(ctx, x, yBottom, name, o = {}) {
     const k = this.fontUnit(), fs = 8 * k, u = k;
     ctx.font = `${fs}px Arcade, monospace`;
     const tw = Math.ceil(ctx.measureText(name).width);
@@ -2432,6 +2508,30 @@ export class Game {
 
   // деревянная табличка здания
   signLabel(ctx, text, x, y, a) {
+    if (!fontsReady()) return this.signLabelRaw(ctx, text, x, y, a);
+    const k = this.fontUnit();
+    this._signs = this._signs || new Map();
+    const key = text + "|" + k;
+    let sg = this._signs.get(key);
+    if (!sg) {
+      if (this._signs.size > 120) this._signs.clear();
+      const W = 500 * k, H = 30 * k;
+      const [c, cx] = makeCanvas(W, H);
+      this.signLabelRaw(cx, text, W / 2, H - 2 * k, 1);
+      const img = cx.getImageData(0, 0, W, H).data;
+      let minX = W, maxX = 0, minY = H;
+      for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) if (img[(yy * W + xx) * 4 + 3]) { if (xx < minX) minX = xx; if (xx > maxX) maxX = xx; if (yy < minY) minY = yy; }
+      const [c2, x2] = makeCanvas(Math.max(1, maxX - minX + 1), Math.max(1, H - minY));
+      x2.drawImage(c, -minX, -minY);
+      sg = { c: c2, ox: minX - W / 2, oy: minY - (H - 2 * k) };
+      this._signs.set(key, sg);
+    }
+    if (a < 1) ctx.globalAlpha = a;
+    ctx.drawImage(sg.c, Math.round(x + sg.ox), Math.round(y + sg.oy));
+    if (a < 1) ctx.globalAlpha = 1;
+  }
+
+  signLabelRaw(ctx, text, x, y, a) {
     const k = this.fontUnit(), fs = 8 * k, u = k;
     ctx.font = `${fs}px Arcade, monospace`;
     const tw = Math.ceil(ctx.measureText(text).width);
