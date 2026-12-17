@@ -1031,6 +1031,78 @@ function caveSprite() {
   return outlineCanvas(c);
 }
 
+function birchSprite(v) {
+  const [c, ctx] = makeCanvas(24, 52);
+  const p = P(ctx);
+  // стовбур
+  p(11, 14, 3, 38, "#f2f2ee"); p(13, 14, 1, 38, "#cfcfc8");
+  for (let y = 16; y < 50; y += 5 + (y % 3)) p(11 + (y % 2), y, 2, 1, "#2a2a30");
+  // гілки й рідка крона
+  const crown = v === 1 ? "#c9a46a" : "#6e7a5a";
+  for (let i = 0; i < 26; i++) { const a = (i * 2.4) % 6.28, r = 3 + (i % 5) * 1.6; p(Math.round(12 + Math.cos(a) * r * 1.3), Math.round(13 + Math.sin(a) * r * 1.4), 2, 2, i % 4 ? crown : "#5a4a3a"); }
+  p(8, 18, 4, 1, "#3a3a40"); p(14, 24, 5, 1, "#3a3a40"); p(7, 30, 4, 1, "#3a3a40");
+  for (let i = 0; i < 12; i++) p(4 + ((i * 7) % 16), 3 + ((i * 5) % 18), 2, 1, "#ffffff");
+  return outlineCanvas(c);
+}
+
+function stumpSprite() {
+  const [c, ctx] = makeCanvas(16, 16);
+  const p = P(ctx);
+  p(3, 6, 10, 9, "#7a5234"); p(3, 6, 2, 9, "#5a3a24"); p(3, 4, 10, 3, "#f4f8ff"); p(4, 6, 8, 1, "#c9a27a"); p(1, 14, 14, 2, "#e6eef8");
+  return outlineCanvas(c);
+}
+
+function logSprite() {
+  const [c, ctx] = makeCanvas(32, 16);
+  const p = P(ctx);
+  p(2, 6, 28, 8, "#7a5234"); p(2, 6, 28, 2, "#8a6240"); p(2, 12, 28, 2, "#5a3a24");
+  p(26, 6, 4, 8, "#c9a27a"); p(27, 8, 2, 4, "#a87446");
+  p(2, 3, 26, 4, "#f4f8ff"); p(6, 2, 10, 1, "#ffffff");
+  for (let x = 6; x < 24; x += 6) p(x, 9, 3, 1, "#5a3a24");
+  return outlineCanvas(c);
+}
+
+function lanternPostSprite() {
+  const [c, ctx] = makeCanvas(12, 30);
+  const p = P(ctx);
+  p(5, 8, 2, 22, "#6e4429"); p(5, 6, 6, 2, "#6e4429");
+  p(8, 8, 4, 6, "#3a2416"); p(9, 9, 2, 4, "#ffd86a"); p(8, 7, 4, 1, "#f4f8ff");
+  p(3, 28, 6, 2, "#e6eef8");
+  return outlineCanvas(c);
+}
+
+function railSprite(vertical) {
+  const [c, ctx] = makeCanvas(16, vertical ? 20 : 16);
+  const p = P(ctx);
+  const w = "#8a5a3b";
+  if (!vertical) { p(0, 6, 16, 2, w); p(1, 4, 2, 10, "#6e4429"); p(13, 4, 2, 10, "#6e4429"); p(0, 5, 16, 1, "#f4f8ff"); }
+  else { p(7, 0, 2, 20, w); p(6, 1, 4, 2, "#6e4429"); p(6, 15, 4, 2, "#6e4429"); p(7, 0, 2, 1, "#f4f8ff"); }
+  return outlineCanvas(c);
+}
+
+// замерзлий водоспад заввишки h тайлів: тече зі скелі вниз
+function frozenFallSprite(hTiles) {
+  const W = 64, H = hTiles * 16 + 20;
+  const [c, ctx] = makeCanvas(W, H);
+  const p = P(ctx);
+  // кам'яні боки
+  for (let y = 0; y < H - 16; y++) { const e = 6 + Math.round(Math.sin(y * 0.3) * 2); p(0, y, e, 1, "#565e70"); p(W - e, y, e, 1, "#565e70"); }
+  // крижані струмені
+  for (let x = 8; x < W - 8; x++) {
+    const band = Math.floor((x - 8) / 4) % 3;
+    const col = band === 0 ? "#bfeaff" : band === 1 ? "#9fdcff" : "#d8f4ff";
+    p(x, 2, 1, H - 18, col);
+    if (x % 5 === 0) for (let y = 6 + ((x * 13) % 20); y < H - 22; y += 26) p(x, y, 1, 8, "#ffffff");
+    if (x % 7 === 3) p(x, 2, 1, 4 + ((x * 3) % 6), "#ffffff");
+  }
+  // наплив льоду внизу
+  for (let x = 2; x < W - 2; x++) { const hh = 10 + Math.round(Math.abs(Math.sin(x * 0.4)) * 6); p(x, H - hh - 2, 1, hh, x % 3 ? "#e6f6ff" : "#c8ecff"); }
+  p(4, H - 4, W - 8, 4, "#f4fbff");
+  // сніг на краю скелі
+  p(4, 0, W - 8, 3, "#f4f8ff");
+  return outlineCanvas(c);
+}
+
 export function liftChair(occ) { return cached("liftchair" + (occ ? 1 : 0), () => liftChairSprite(occ)); }
 
 // ---------- реестр объектов ----------
@@ -1056,6 +1128,13 @@ export const OBJ = {
   sledrack: { fp: [2, 1], spr: () => cached("sledrack", sledRackSprite) },
   liftstation: { fp: [3, 2], spr: () => cached("liftstation", liftStationSprite), light: (o) => [{ x: o.px + 32, y: o.py + 6, r: 50, c: "255,214,140", night: true }] },
   mailbox: { fp: [1, 1], spr: () => cached("mailbox", mailboxSprite) },
+  birch: { fp: [1, 1], spr: (o) => cached("birch" + (o.v || 0), () => birchSprite(o.v || 0)) },
+  stump: { fp: [1, 1], spr: () => cached("stump", stumpSprite) },
+  logseat: { fp: [2, 1], spr: () => cached("logseat", logSprite), sit: true },
+  lanternpost: { fp: [1, 1], spr: () => cached("lanternpost", lanternPostSprite), light: (o) => [{ x: o.px + 11, y: o.py - 10, r: 46, c: "255,200,110", night: true }] },
+  railh: { fp: [1, 1], spr: () => cached("railh", () => railSprite(false)) },
+  railv: { fp: [1, 1], spr: () => cached("railv", () => railSprite(true)) },
+  frozenfall: { fp: [4, 1], spr: (o) => cached("frozenfall" + o.hgt, () => frozenFallSprite(o.hgt)), nosolid: true },
   trailsign: { fp: [2, 1], spr: () => cached("trailsign", trailSignSprite) },
   waterfall: { fp: [4, 2], spr: () => cached("waterfall", waterfallSprite) },
   feeder: { fp: [2, 1], spr: () => cached("feeder", feederSprite) },
@@ -1285,13 +1364,29 @@ export function renderGround(map) {
           }
           if (h(70) < 0.2) p(X + Math.floor(h(71) * 12), Y + Math.floor(h(72) * 14), 4, 1, "#8cc4e4");
           if (h(73) < 0.3) p(X + Math.floor(h(74) * 15), Y + Math.floor(h(75) * 15), 1, 1, "#ffffff");
+          if (map.forest) {
+            // засніжені береги річки
+            const bank = (dx, dy) => { const t2 = get(x + dx, y + dy); return t2 !== T.ICE && t2 !== T.WOOD && t2 !== -1; };
+            if (bank(0, -1)) { p(X, Y, 16, 3, "#f4f8ff"); p(X, Y + 3, 16, 1, "#7fb6d6"); }
+            if (bank(0, 1)) { p(X, Y + 14, 16, 2, "#e6eef8"); }
+            if (bank(-1, 0)) { p(X, Y, 2, 16, "#f4f8ff"); p(X + 2, Y, 1, 16, "#8cc4e4"); }
+            if (bank(1, 0)) { p(X + 14, Y, 2, 16, "#f4f8ff"); p(X + 13, Y, 1, 16, "#8cc4e4"); }
+          }
           break;
         }
         case T.ROCK: {
           p(X, Y, 16, 16, "#6b7486");
           for (let i = 0; i < 5; i++) p(X + Math.floor(h(i) * 13), Y + Math.floor(h(i + 7) * 13), 3, 2, h(i + 3) < 0.5 ? "#5a6273" : "#7d8698");
           if (get(x, y - 1) !== T.ROCK && get(x, y - 1) !== T.SKY) { p(X, Y, 16, 5, "#f2f7ff"); p(X, Y + 5, 16, 1, "#c8d4e4"); for (let i = 0; i < 4; i++) p(X + Math.floor(h(i + 30) * 15), Y + 5, 2, 1 + Math.floor(h(i + 31) * 3), "#f2f7ff"); }
-          if (get(x, y + 1) !== T.ROCK) { p(X, Y + 13, 16, 3, "#4a5262"); }
+          if (get(x, y + 1) !== T.ROCK) {
+            if (map.forest) {
+              // прямовисна стіна скелі з бурульками
+              p(X, Y + 6, 16, 10, "#565e70");
+              for (let i = 0; i < 4; i++) p(X + Math.floor(h(i + 50) * 15), Y + 6, 1, 10, "#454c5c");
+              p(X, Y + 6, 16, 1, "#7d8698");
+              for (let i = 0; i < 3; i++) { const ix = X + Math.floor(h(i + 60) * 14); p(ix, Y + 14, 1, 2 + Math.floor(h(i + 61) * 3), "#cdeaff"); }
+            } else p(X, Y + 13, 16, 3, "#4a5262");
+          }
           if (h(80) < 0.25) p(X + Math.floor(h(81) * 10), Y + 6 + Math.floor(h(82) * 6), 5, 2, "#f2f7ff");
           break;
         }

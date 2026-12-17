@@ -48,6 +48,20 @@ function hare(frame) {
   return outlineCanvas(c);
 }
 
+// лисиця
+function fox(frame) {
+  const [c, ctx] = makeCanvas(22, 14);
+  const p = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+  const O = "#e0793a", D = "#b85a24", W = "#f4f0e8";
+  const lo = frame ? 1 : 0;
+  p(5, 9, 2, 5 - lo, D); p(8, 9, 2, 5 - (1 - lo), O); p(13, 9, 2, 5 - (1 - lo), D); p(15, 9, 2, 5 - lo, O);
+  p(4, 5, 13, 5, O); p(5, 8, 11, 2, W);
+  p(0, 4, 5, 3, O); p(0, 3, 3, 2, W);
+  p(15, 2, 6, 5, O); p(17, 5, 4, 2, W); p(20, 4, 2, 1, "#222"); p(18, 3, 1, 1, "#222");
+  p(15, 0, 2, 2, D); p(18, 0, 2, 2, D);
+  return outlineCanvas(c);
+}
+
 // хаскі сидить
 function huskySit() {
   const [c, ctx] = makeCanvas(22, 18);
@@ -64,7 +78,7 @@ export function animalSprite(kind, frame, left) {
   const key = kind + frame + (left ? "L" : "R");
   let s = cache.get(key);
   if (s) return s;
-  const base = kind === "reindeer" ? reindeer(frame) : kind === "hare" ? hare(frame) : kind === "huskysit" ? huskySit() : husky(frame);
+  const base = kind === "reindeer" ? reindeer(frame) : kind === "hare" ? hare(frame) : kind === "huskysit" ? huskySit() : kind === "fox" ? fox(frame) : husky(frame);
   if (!left) s = base;
   else {
     const [c, ctx] = makeCanvas(base.width, base.height);

@@ -432,46 +432,187 @@ function interiorShell(id, W, H, opts) {
 }
 
 // ======================= ПОХІД У ЛІС =======================
+// детермінований шум (однаковий у всіх гравців)
+function hn(x, y, s) {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 982451653)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function vnoise(x, y, sc, s) {
+  const fx = x / sc, fy = y / sc, x0 = Math.floor(fx), y0 = Math.floor(fy);
+  const sm = (t) => t * t * (3 - 2 * t);
+  const u = sm(fx - x0), v = sm(fy - y0);
+  const a = hn(x0, y0, s), b = hn(x0 + 1, y0, s), c = hn(x0, y0 + 1, s), d = hn(x0 + 1, y0 + 1, s);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+// плавна крива через опорні точки (Катмулл—Ром)
+function curve(pts, step = 0.25) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let t = 0; t < 1; t += step) {
+      const t2 = t * t, t3 = t2 * t;
+      const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+function stroke(b, pts, w, tile, onTile) {
+  const r = (w - 1) / 2;
+  for (const [x, y] of pts) for (let j = Math.floor(y - r); j <= Math.ceil(y + r); j++) for (let i = Math.floor(x - r); i <= Math.ceil(x + r); i++) {
+    if ((i - x) ** 2 + (j - y) ** 2 > (r + 0.35) ** 2) continue;
+    if (onTile) onTile(i, j); else b.set(i, j, tile);
+  }
+}
+
 function buildForest(key) {
   const aur = key === "aurora";
-  const W = 64, H = 56;
+  const SEED = aur ? 71 : 37;
+  const W = 84, H = 72;
   const b = newBuilder("forest_" + key, W, H);
-  const way = [[32, 54], [32, 48], [20, 46], [12, 44], [10, 36], [9, 25], [16, 14], [28, 10], [40, 8], [52, 14], [56, 24], [53, 37], [44, 46], [36, 50], [32, 50]];
-  b.path(way, 2, T.TRAIL);
-  const spots = [[12, 43], [9, 24], [28, 10], [52, 14], [53, 37]];
-  const names = aur
-    ? ["Печера", "Замерзлий водоспад", "Хатинка рятувальників", "Вогнище під скелею", "Оглядова скеля"]
-    : ["Годівниця для звірів", "Замерзлий водоспад", "Хатинка лісника", "Галявина з вогнищем", "Оглядова скеля"];
-  for (const [x, y] of spots) { b.ellipse(x, y, 5, 4, T.SNOW); b.reserve(x - 5, y - 4, 11, 9); }
-  // точки маршруту
-  const [s1, s2, s3, s4, s5] = spots;
-  if (aur) b.add("cave", s1[0] - 2, s1[1] - 3); else { b.add("feeder", s1[0] - 1, s1[1] - 2); b.add("woodpile", s1[0] + 2, s1[1] - 2); }
-  b.add("waterfall", s2[0] - 2, s2[1] - 4);
-  b.add("building", s3[0] - 2, s3[1] - 5, { kind: "cabin", w: 5, h: 3, style: "log", wall: "wood", roof: aur ? "#a33a2f" : "#3a5a3a", key: "forest_" + key + "_hut", seed: aur ? 7 : 3 });
-  b.add("campfire", s4[0], s4[1] - 1); b.add("bench", s4[0] - 1, s4[1] + 1, { face: "up" }); b.add("woodpile", s4[0] + 3, s4[1] - 2);
-  b.add("boulder", s5[0] - 3, s5[1] - 2); b.add("boulder", s5[0] + 2, s5[1] - 2); b.add("telescope", s5[0], s5[1] - 2);
-  b.interact(s5[0], s5[1] - 1, "telescope", "Дивитися з оглядової скелі");
-  spots.forEach(([x, y], i) => { b.label(x, y - (i === 2 ? 6.4 : 4.4), names[i]); b.add("lamp", x + 4, y + 1); });
-  // вихід
-  b.rect(31, 52, 3, 4, T.TRAIL);
-  b.interact(32, 54, "exit", "Повернутися в селище", {}, 14);
-  b.add("trailsign", 34, 51);
-  b.label(32, 50.6, aur ? "Гірська стежка" : "Лісова стежка");
-  // густий ліс навколо
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (b.get(x, y) !== T.SNOW || !b.isFree(x, y, 1, 1)) continue;
-    const r = b.rand();
-    if (r < 0.8) b.add("pine", x, y, { v: Math.floor(b.rand() * 3) });
-    else if (r < 0.92) b.add("bush", x, y);
+  // ---- небо, гора й обрив ----
+  b.rect(0, 0, W, 5, T.SKY);
+  const cliff = [];
+  for (let x = 0; x < W; x++) {
+    let cy = 10 + Math.round(2.5 * Math.sin(x * 0.11) + 1.5 * Math.sin(x * 0.29 + 1));
+    if (x >= 16 && x <= 27) cy = 12;           // рівна стіна під водоспадом
+    if (x >= 61 && x <= 75) cy = 13;           // глибока скеля під оглядовим уступом
+    if (x >= 38 && x <= 50) cy = aur ? 12 : 11; // хатинка / печера біля підніжжя
+    cliff[x] = cy;
   }
-  const pois = spots.map(([x, y], i) => ({ x: x * TILE + 8, y: y * TILE + 8, name: names[i] }));
-  const zoo = [];
-  for (const [x, y] of spots) zoo.push({ kind: "hare", x: x * TILE, y: (y + 2) * TILE, bounds: [(x - 4) * TILE, (y - 2) * TILE, (x + 4) * TILE, (y + 3) * TILE] });
-  if (!aur) zoo.push({ kind: "reindeer", x: (s1[0] + 3) * TILE, y: s1[1] * TILE, bounds: [(s1[0] - 4) * TILE, (s1[1] - 1) * TILE, (s1[0] + 4) * TILE, (s1[1] + 3) * TILE] });
+  // плавний обрис скелі без різких провалів
+  for (let x = 1; x < W; x++) cliff[x] = Math.max(cliff[x], cliff[x - 1] - 1);
+  for (let x = W - 2; x >= 0; x--) cliff[x] = Math.max(cliff[x], cliff[x + 1] - 1);
+  for (let x = 0; x < W; x++) {
+    const cy = cliff[x];
+    b.rect(x, 5, 1, cy - 5, T.ROCK);
+    // кам'яні виступи біля підніжжя
+    if (hn(x, cy, SEED + 4) < 0.18 && !(x >= 14 && x <= 29) && !(x >= 38 && x <= 50) && !(x >= 60 && x <= 76)) b.add("rock", x, cy);
+  }
+  // ---- водоспад, чаша й річка ----
+  const WF = 20, wcy = cliff[WF];
+  b.add("frozenfall", WF, wcy - 1, { hgt: wcy - 5 });
+  b.ellipse(21.5, wcy + 1.6, 4.2, 2.4, T.ICE);
+  const river = curve([[21.5, wcy + 2], [23.5, 18], [20, 24], [22.5, 30], [29, 36], [38, 40], [47, 44], [54, 50], [60, 56], [68, 59], [76, 62], [86, 64]], 0.12);
+  river.forEach(([x, y], i) => stroke(b, [[x, y]], i % 40 < 20 ? 3 : 4, T.ICE));
+  const isRiver = (x, y) => b.get(x, y) === T.ICE;
+
+  // ---- кільцева стежка з мостами ----
+  const route = [[42, 71], [42, 66], [36, 62], [28, 60], [18, 55], [12, 48], [12, 42], [14, 34], [15, 26], [16, 20], [22, 20], [29, 20], [36, 17], [44, 16.5], [53, 18], [61, 17], [68, 15], [71, 20], [69, 27], [65, 34], [60, 41], [55, 47], [51, 53], [47, 60], [44, 65], [42, 66]];
+  const trail = curve(route, 0.1);
+  stroke(b, trail, 2, null, (i, j) => {
+    const t = b.get(i, j);
+    if (t === T.ICE) b.set(i, j, T.WOOD);            // місток через річку
+    else if (t === T.SNOW) b.set(i, j, T.TRAIL);
+  });
+  // перила мостів
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    if (b.get(x, y) !== T.WOOD) continue;
+    if (isRiver(x, y - 1) && b.isFree(x, y - 1, 1, 1)) b.add("railh", x, y - 1);
+    if (isRiver(x, y + 1) && b.isFree(x, y + 1, 1, 1)) b.add("railh", x, y + 1);
+    if (isRiver(x - 1, y) && b.isFree(x - 1, y, 1, 1)) b.add("railv", x - 1, y);
+    if (isRiver(x + 1, y) && b.isFree(x + 1, y, 1, 1)) b.add("railv", x + 1, y);
+  }
+  // сходи на оглядовий уступ
+  b.rect(65, 7, 9, 3, T.WOOD);
+  b.rect(68, 10, 2, 4, T.STAIRS);
+  b.reserve(67, 13, 4, 3);
+  const ledgeY = 8;
+
+  // ---- точки маршруту ----
+  const pois = aur
+    ? [["Гірська галявина", 25, 58], ["Вогнище під ялинами", 9, 39], ["Замерзлий водоспад", 16, 18], ["Печера в скелі", 44, 14], ["Оглядова скеля", 69, ledgeY]]
+    : [["Годівниця на галявині", 25, 58], ["Вогнище під ялинами", 9, 39], ["Замерзлий водоспад", 16, 18], ["Хатинка лісника", 44, 16], ["Оглядова скеля", 69, ledgeY]];
+  // галявини неправильної форми
+  const clearing = (cx, cy, r) => {
+    for (let y = cy - r - 2; y <= cy + r + 2; y++) for (let x = cx - r - 2; x <= cx + r + 2; x++) {
+      const d = Math.hypot(x - cx, (y - cy) * 1.2);
+      if (d < r * (0.7 + 0.6 * vnoise(x, y, 3, SEED + 9)) && b.get(x, y) === T.SNOW) b.reserve(x, y, 1, 1);
+    }
+  };
+  clearing(25, 58, 8); clearing(9, 39, 4); clearing(15, 18, 3); clearing(44, 16, 5);
+  // галявина з годівницею
+  b.add("feeder", 24, 56); b.add("stump", 29, 55); b.add("stump", 20, 60); b.add("bush", 31, 61);
+  // вогнище з колодами довкола
+  b.add("campfire", 9, 39);
+  b.add("logseat", 8, 41, { face: "up" }); b.add("logseat", 8, 37, { face: "down" }); b.add("logseat", 5, 39, { face: "right" });
+  b.add("woodpile", 5, 36);
+  // лавка-колода з видом на водоспад
+  b.add("logseat", 13, 18, { face: "right" });
+  if (aur) {
+    b.add("cave", 43, cliff[44] - 2);
+    b.add("lanternpost", 41, 15); b.add("sledrack", 47, 15);
+  } else {
+    b.add("building", 42, 12, { kind: "cabin", w: 5, h: 3, style: "log", wall: "wood", roof: "#3a5a3a", key: "forest_hut_" + key, seed: 3 });
+    b.add("woodpile", 48, 14); b.add("sleigh", 38, 14); b.add("lanternpost", 47, 16);
+  }
+  // уступ
+  b.add("telescope", 71, 7); b.add("logseat", 66, 7, { face: "up" });
+  b.interact(71, 8, "telescope", "Дивитися з оглядової скелі");
+  pois.forEach(([nm, x, y], i) => b.label(x, y - (i === 4 ? 2.6 : i === 3 ? (aur ? 3.4 : 5.2) : i === 2 ? 4.6 : 3.6), nm));
+
+  // ліхтарики вздовж стежки
+  for (let i = 30; i < trail.length; i += 70) {
+    const [x, y] = trail[i];
+    for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
+      const tx = Math.round(x + dx), ty = Math.round(y + dy);
+      if (b.get(tx, ty) === T.SNOW && b.isFree(tx, ty, 1, 1)) { b.add("lanternpost", tx, ty); break; }
+    }
+  }
+
+  // ---- вихід ----
+  b.rect(41, 66, 3, 6, T.TRAIL);
+  b.interact(42, 70, "exit", "Повернутися в селище", {}, 14);
+  b.add("trailsign", 44, 68);
+  b.label(42, 67.4, aur ? "Гірська стежка" : "Лісова стежка");
+  b.reserve(40, 67, 5, 5);
+
+  // ---- ліс: густий ельник, березові гаї, кам'яні брили ----
+  for (let y = 5; y < H; y++) for (let x = 0; x < W; x++) {
+    if (b.get(x, y) !== T.SNOW || !b.isFree(x, y, 1, 1)) continue;
+    let nearRiver = false;
+    for (let dy = -2; dy <= 2 && !nearRiver; dy++) for (let dx = -2; dx <= 2; dx++) if (isRiver(x + dx, y + dy)) { nearRiver = true; break; }
+    if (nearRiver) { const rr = hn(x, y, SEED); if (rr < 0.08) b.add("bush", x, y); else if (rr < 0.1) b.add("rock", x, y); continue; }
+    const edge = x < 2 || x > W - 3 || y > H - 3;
+    const dens = vnoise(x, y, 9, SEED);
+    const birchZone = vnoise(x, y, 13, SEED + 7) > 0.6;
+    const r = hn(x, y, SEED + 1);
+    // купки валунів замість кам'яних «стін»
+    if (!edge && vnoise(x, y, 5, SEED + 3) > 0.8 && y > cliff[x] + 4) {
+      if (r < 0.35 && b.isFree(x, y, 2, 1) && b.get(x + 1, y) === T.SNOW) b.add("boulder", x, y);
+      else if (r < 0.6) b.add("rock", x, y);
+      continue;
+    }
+    if (edge || dens > 0.45) { if (r < 0.88) b.add(birchZone && r < 0.3 ? "birch" : "pine", x, y, { v: Math.floor(hn(x, y, 5) * 3) }); }
+    else if (dens > 0.28) {
+      if (r < 0.42) b.add(birchZone ? "birch" : "pine", x, y, { v: Math.floor(hn(x, y, 5) * 3) });
+      else if (r < 0.47) b.add("bush", x, y);
+    } else {
+      if (r < 0.05) b.add("bush", x, y);
+      else if (r < 0.07) b.add("stump", x, y);
+      else if (r < 0.085) b.add("rock", x, y);
+    }
+    if (r > 0.995 && b.isFree(x, y, 2, 1) && b.get(x + 1, y) === T.SNOW) b.add("logseat", x, y, { face: "down" });
+  }
+
+  const zoo = [
+    { kind: "reindeer", x: 26 * TILE, y: 59 * TILE, bounds: [19 * TILE, 54 * TILE, 31 * TILE, 63 * TILE] },
+    { kind: "reindeer", x: 22 * TILE, y: 61 * TILE, bounds: [19 * TILE, 54 * TILE, 31 * TILE, 63 * TILE] },
+    { kind: "hare", x: 28 * TILE, y: 57 * TILE, bounds: [20 * TILE, 53 * TILE, 31 * TILE, 63 * TILE] },
+    { kind: "hare", x: 7 * TILE, y: 42 * TILE, bounds: [4 * TILE, 41 * TILE, 11 * TILE, 44 * TILE] },
+    { kind: "hare", x: 46 * TILE, y: 18 * TILE, bounds: [40 * TILE, 15 * TILE, 50 * TILE, 21 * TILE] },
+    { kind: "fox", x: 33 * TILE, y: 41 * TILE, bounds: [28 * TILE, 37 * TILE, 40 * TILE, 44 * TILE] },
+  ];
+  if (aur) zoo.splice(0, 2);
   return b.build({
     name: aur ? "Гірська стежка" : "Лісова стежка",
-    forest: true, pois,
-    spawn: { x: 32 * TILE + 8, y: 51 * TILE + 8 },
+    forest: true,
+    backdrop: { rows: 5 },
+    pois: pois.map(([name, x, y]) => ({ x: x * TILE + 8, y: y * TILE + 8, name })),
+    spawn: { x: 42 * TILE + 8, y: 68 * TILE + 8 },
     npcSpawns: zoo,
   });
 }
