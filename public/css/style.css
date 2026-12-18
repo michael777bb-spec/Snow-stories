@@ -831,3 +831,5 @@ body.building .joy-zone, body.building .joy { display: none !important; }
 .alert img.pi { width: 18px; height: 18px; }
 @keyframes alertBlink { 50% { filter: brightness(1.35); } }
 @media (max-height: 520px) { .alert { top: 54px; font-size: 8px; padding: 5px 10px; } }
+.pet-btn.pet-unique { background: linear-gradient(#ffb86a, #e0793a); color: #2a1d0e; }
+.pet-release { display: block; margin: 8px auto 0; }

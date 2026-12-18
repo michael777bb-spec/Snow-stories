@@ -62,6 +62,47 @@ function fox(frame) {
   return outlineCanvas(c);
 }
 
+// лисиця сидить (хвіст обвитий довкола лап)
+function foxSit() {
+  const [c, ctx] = makeCanvas(20, 18);
+  const p = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+  const O = "#e0793a", D = "#b85a24", W = "#f4f0e8";
+  p(3, 9, 9, 7, O); p(4, 10, 7, 2, "#ec9358");
+  p(0, 14, 12, 3, O); p(0, 14, 3, 3, W); p(3, 16, 9, 1, D);
+  p(10, 7, 4, 9, O); p(11, 9, 3, 7, W); p(10, 15, 2, 2, "#3a2416"); p(13, 15, 2, 2, "#3a2416");
+  p(10, 2, 7, 6, O); p(12, 5, 6, 3, W); p(17, 5, 2, 1, "#222"); p(14, 4, 1, 1, "#222");
+  p(10, 0, 2, 3, D); p(15, 0, 2, 3, D); p(11, 1, 1, 1, "#3a2416"); p(16, 1, 1, 1, "#3a2416");
+  return outlineCanvas(c);
+}
+
+// вівчарка: рудо-підпалий окрас із чорним «чепраком» і чорною мордою
+function shepherd(frame) {
+  const [c, ctx] = makeCanvas(24, 17);
+  const p = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+  const T = "#c08a4a", TL = "#d9a868", K = "#2a2420", KL = "#4a3e36";
+  const lo = frame ? 1 : 0;
+  p(5, 11, 2, 5 - lo, T); p(8, 11, 2, 5 - (1 - lo), TL); p(15, 11, 2, 5 - (1 - lo), T); p(18, 11, 2, 5 - lo, TL);
+  p(5, 15 - lo, 2, 1, K); p(8, 15 - (1 - lo), 2, 1, K); p(15, 15 - (1 - lo), 2, 1, K); p(18, 15 - lo, 2, 1, K);
+  p(4, 6, 16, 6, T); p(5, 10, 14, 2, TL);
+  p(6, 5, 12, 4, K); p(7, 5, 10, 1, KL);           // чепрак
+  p(0, 6, 5, 2, T); p(0, 7, 2, 3, K); p(1, 5, 3, 1, T); // пухнастий хвіст
+  p(17, 2, 6, 6, T); p(20, 5, 4, 3, K); p(23, 5, 1, 1, "#111"); p(19, 4, 1, 1, "#222");
+  p(17, 0, 2, 3, K); p(20, 0, 2, 3, K); p(18, 1, 1, 1, KL);
+  return outlineCanvas(c);
+}
+function shepherdSit() {
+  const [c, ctx] = makeCanvas(22, 20);
+  const p = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+  const T = "#c08a4a", TL = "#d9a868", K = "#2a2420";
+  p(3, 11, 10, 7, T); p(4, 11, 8, 3, K);
+  p(0, 16, 6, 2, T); p(0, 17, 3, 1, K);
+  p(11, 8, 4, 10, T); p(12, 10, 3, 7, TL); p(11, 17, 2, 2, K); p(14, 17, 2, 2, K);
+  p(11, 3, 7, 6, T); p(15, 6, 5, 3, K); p(19, 6, 1, 1, "#111"); p(14, 5, 1, 1, "#222");
+  p(11, 0, 2, 4, K); p(15, 0, 2, 4, K);
+  p(16, 9, 2, 2, "#e86a7a");
+  return outlineCanvas(c);
+}
+
 // хаскі сидить
 function huskySit() {
   const [c, ctx] = makeCanvas(22, 18);
@@ -78,7 +119,8 @@ export function animalSprite(kind, frame, left) {
   const key = kind + frame + (left ? "L" : "R");
   let s = cache.get(key);
   if (s) return s;
-  const base = kind === "reindeer" ? reindeer(frame) : kind === "hare" ? hare(frame) : kind === "huskysit" ? huskySit() : kind === "fox" ? fox(frame) : husky(frame);
+  const base = kind === "reindeer" ? reindeer(frame) : kind === "hare" ? hare(frame) : kind === "huskysit" ? huskySit()
+    : kind === "fox" ? fox(frame) : kind === "foxsit" ? foxSit() : kind === "shepherd" ? shepherd(frame) : kind === "shepherdsit" ? shepherdSit() : husky(frame);
   if (!left) s = base;
   else {
     const [c, ctx] = makeCanvas(base.width, base.height);

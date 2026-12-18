@@ -382,6 +382,14 @@ export class GameRoom extends DurableObject {
         break;
       }
       case "layout": {
+        // сусід облаштовує будинок, де він живе
+        if (typeof msg.house === "string" && msg.house !== s.house) {
+          const hm = this.houses.get(str(msg.house, 8));
+          if (!hm || !(hm.mates || []).includes(s.id)) return;
+          hm.layout = cleanLayout(msg.layout);
+          this.broadcast({ t: "house", house: str(msg.house, 8), ...hm, layoutBy: s.id }, s);
+          break;
+        }
         if (!s.house) return;
         const h = this.houses.get(s.house);
         if (!h || h.owner !== s.id) return;

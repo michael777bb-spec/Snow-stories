@@ -164,6 +164,7 @@ function buildAmela() {
   b.interact(33, 15, "post", "Поштова скринька: взяти посилку", {}, 14);
   // парк на западе
   b.add("woodpile", 6, 18); b.add("snowman", 14, 20); b.add("bench", 16, 25);
+  b.label(12, 16.6, "Вівчарки шукають друга");
   b.add("sleigh", 20, 18); b.add("sign", 24, 23);
   b.add("boulder", 5, 30); b.add("rock", 20, 34);
   lampsAlong(b, [4, 9, 16, 23, 30, 41, 46, 52, 59, 66], 14);
@@ -183,6 +184,11 @@ function buildAmela() {
     name: "Amela",
     spawn: { x: 35.5 * TILE, y: 32.5 * TILE },
     houses: b.houses, places: b.places,
+    // вівчарки в парку на заході — їх можна приручити
+    npcSpawns: [
+      { kind: "shepherd", tame: true, x: 10 * TILE, y: 21 * TILE, bounds: [4 * TILE, 17 * TILE, 23 * TILE, 33 * TILE] },
+      { kind: "shepherd", tame: true, x: 17 * TILE, y: 28 * TILE, bounds: [4 * TILE, 17 * TILE, 23 * TILE, 33 * TILE] },
+    ],
     rail: { ...rail, dest: "winterfell", destName: "Northland" },
     jobs: {
       shovel: true,
@@ -294,6 +300,7 @@ function buildAurora() {
   b.add("xtree", 39, 71);
   for (const [x, y] of [[22, 64], [30, 63], [36, 63], [44, 63], [53, 64], [26, 74], [35, 78], [42, 76], [52, 78], [39, 69]]) if (b.isFree(x, y, 1, 1)) b.add("lamp", x, y);
   b.label(37, 61.4, "Парк «Зоряний»");
+  b.label(30, 80.6, "Тут живуть лисиці");
   b.scatter("pine", 28, 21, 60, 56, 82, (t) => t === T.SNOW, (r) => ({ v: Math.floor(r() * 3) }));
   b.scatter("bush", 14, 21, 60, 56, 82, (t) => t === T.SNOW);
 
@@ -332,6 +339,11 @@ function buildAurora() {
     name: "Aurora",
     spawn: { x: 61 * TILE + 8, y: (71 + D) * TILE },
     houses: b.houses, places: b.places,
+    // руді лисиці в парку «Зоряний» — їх можна приручити
+    npcSpawns: [
+      { kind: "fox", tame: true, x: 26 * TILE, y: 68 * TILE, bounds: [21 * TILE, 62 * TILE, 55 * TILE, 81 * TILE] },
+      { kind: "fox", tame: true, x: 49 * TILE, y: 72 * TILE, bounds: [21 * TILE, 62 * TILE, 55 * TILE, 81 * TILE] },
+    ],
     backdrop: { rows: 10 },
     track: { x: trackX, y0: 13 * TILE, y1: (68 + D) * TILE },
     stations: { top: { x: 61 * TILE + 8, y: 15 * TILE + 4 }, bottom: { x: 61 * TILE + 8, y: (70 + D) * TILE + 4 } },

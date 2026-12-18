@@ -12,7 +12,7 @@ const hh = (x, y, s) => Math.floor(hash2(x, y, s) * 1e6);
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 // колесо емоцій: [ключ, іконка, назва]
-const EMOTE_WHEEL = [["wave", "hand", "Привіт"], ["heart", "heart", "Любов"], ["laugh", "laughface", "Сміх"], ["wow", "wowface", "Ого!"], ["dance", "note", "Танець"], ["cold", "brr", "Брр!"], ["zzz", "zzz", "Сон"], ["what", "question", "Що?"]];
+const EMOTE_WHEEL = [["sit", "sitdown", "Сісти"], ["wave", "hand", "Привіт"], ["heart", "heart", "Любов"], ["laugh", "laughface", "Сміх"], ["wow", "wowface", "Ого!"], ["dance", "note", "Танець"], ["cold", "brr", "Брр!"], ["zzz", "zzz", "Сон"], ["what", "question", "Що?"]];
 export const IS_TOUCH = typeof window !== "undefined" && ("ontouchstart" in window || navigator.maxTouchPoints > 0);
 
 export function coinHtml(n, cls = "") {
@@ -555,7 +555,7 @@ export class UI {
       return true;
     }
     if (this.wheelOpen()) {
-      const i = "12345678".indexOf(k);
+      const i = "123456789".indexOf(k);
       if (i >= 0) { this.pickEmote(EMOTE_WHEEL[i][0]); return true; }
       if (k === "escape" || k === "q" || k === "й") { this.toggleWheel(false); return true; }
     }
@@ -787,6 +787,9 @@ export class UI {
           <p>${ico("moon")} <b>Сон:</b> увечері, із заходом сонця (з 16:30), або вночі ляжте в ліжко (своє чи в гостях, E). Якщо спить більшість гравців карти, ніч минає і для всіх настає ранок 07:00.</p>
           <p>${ico("map")} <b>Потяг:</b> на вокзалі Amela й Northland потяг приходить кожні 2 хвилини й стоїть хвилину. Зайдіть у вагон (E біля дверей), сядьте в крісло, попросіть чаю в провідниці — за ~2,5 хв ви на іншій карті. Розклад — біля дверей вокзалу.</p>
           <p>${ico("snowball")} <b>Лавина:</b> іноді лунає сирена й штормове попередження — за 45 с починається сильний буран, а посеред нього з гір сходить лавина. Сховайтеся в будь-якому приміщенні (кафе, крамниця, вокзал, будинок, вагон). Кого лавина застане надворі — засипле снігом, рятувальники відкопають і відведуть в укриття (−10 ❄).</p>
+          <p>${ico("paw")} <b>Улюбленці:</b> хаскі — у розпліднику Northland, лисиця — у парку «Зоряний» в Aurora (уміє «мишкувати»: пірнає носом у сніг), вівчарка — у парку на заході Amela (уміє «охороняти»: оббігає вас колом). Улюбленець може бути один; у меню гри його можна відпустити й приручити іншого.</p>
+          <p>${ico("sitdown")} <b>Сісти:</b> емоція «Сісти» в колесі (Q) — персонаж сідає просто на землю обличчям туди, куди дивиться. Встати — E або рух.</p>
+          <p>${ico("house")} <b>Сусіди:</b> сусід теж може облаштовувати спільний будинок (B): ставити свої меблі й переставляти будь-які. Прибрати чи продати меблі може лише господар.</p>
           <p>${ico("smile")} <b>Гардероб:</b> вік персонажа (дитина, підліток, дорослий) — у «Зовнішності», а у вкладці «Наряди» можна зберегти до трьох образів і перевдягатися одним натиском.</p>
           <div class="perf-row"><b>${ico("star")} Графіка:</b> <span class="perf-btns"></span></div>
         </div>`;
@@ -993,12 +996,15 @@ export class UI {
   }
 
   // ігри з хаскі
-  openPetMenu(onPick, sitting = false) {
+  openPetMenu(onPick, sitting = false, kind = "husky") {
     const pt = this.profile.pet;
     if (!pt) return;
-    // «Сидіти!» ↔ «Встати!»: поки хаскі сидить, активні ігри недоступні
+    // «Сидіти!» ↔ «Встати!»: поки улюбленець сидить, активні ігри недоступні
     const acts = [["pet", "heart", "Погладити"], ["fetch", "snowball", "Кинути паличку"], sitting ? ["stand", "run", "Встати!"] : ["sit", "star", "Сидіти!"], ["spin", "smile", "Покрутитися"], ["jump", "run", "Стрибнути"], ["treat", "coin", "Ласощі"]];
-    const busy = ["fetch", "spin", "jump"];
+    // унікальна дія кожного улюбленця
+    if (kind === "fox") acts.push(["pounce", "paw", "Мишкувати"]);
+    if (kind === "shepherd") acts.push(["guard", "shield", "Охороняти"]);
+    const busy = ["fetch", "spin", "jump", "pounce", "guard"];
     this.openModal(`Грати з ${pt.name}`, (b) => {
       b.innerHTML = "";
       const grid = el("div", "pet-grid");
@@ -1008,8 +1014,13 @@ export class UI {
         bt.onclick = () => { this.closeModal(); onPick(a); };
         grid.appendChild(bt);
       }
+      if (kind !== "husky") { const u = grid.lastChild; u.classList.add("pet-unique"); }
       b.appendChild(grid);
-      b.appendChild(el("div", "hint", sitting ? `${escapeHtml(pt.name)} сидить і чекає. Скажіть «Встати!», щоб знову гратися й гуляти разом.` : "«Сидіти!» — хаскі сидітиме на місці, доки ви не скажете «Встати!». Ласощі — пряник, булочка, круасан чи пончик з кафе. Паличка летить туди, куди ви дивитеся."));
+      const uniq = kind === "fox" ? "«Мишкувати» — лисиця підстрибує й пірнає носом у сніг, як на полюванні. " : kind === "shepherd" ? "«Охороняти» — вівчарка оббігає вас колом і гавкає на всіх чужих. " : "";
+      b.appendChild(el("div", "hint", sitting ? `${escapeHtml(pt.name)} сидить і чекає. Скажіть «Встати!», щоб знову гратися й гуляти разом.` : uniq + "«Сидіти!» — сидітиме на місці, доки ви не скажете «Встати!». Ласощі — пряник, булочка, круасан чи пончик з кафе."));
+      const rel = el("button", "btn small red pet-release", "Відпустити на волю");
+      rel.onclick = () => this.confirm(`Відпустити ${pt.name} на волю? Потім можна приручити іншого улюбленця.`).then((ok) => { if (ok) { this.closeModal(); onPick("release"); } });
+      b.appendChild(rel);
     }, { icon: "smile", cls: "small-modal" });
   }
 
@@ -1029,10 +1040,16 @@ export class UI {
     const timer = setTimeout(() => done("deny"), 30000);
   }
 
-  openTame(onName) {
-    const names = ["Сніжок", "Бублик", "Аляска", "Буран", "Хмаринка", "Північ", "Ласка", "Вовчик"];
-    this.openModal("Приручити хаскі", (b) => {
-      b.innerHTML = `<div class="tame"><img class="tame-pic" src="${iconUrl("smile")}" alt=""><p>Хаскі довірливо дивиться на вас. Дайте йому ім'я — і він ходитиме за вами на всіх картах. Залишити його можна в притулку Northland і забрати будь-коли.</p></div>`;
+  openTame(onName, kind = "husky") {
+    const names = kind === "fox" ? ["Руда", "Лиска", "Іскра", "Мандаринка", "Хитрунка", "Вогник", "Лисичка", "Рижик"]
+      : kind === "shepherd" ? ["Рекс", "Джек", "Альма", "Барон", "Грета", "Лорд", "Дружок", "Найда"]
+      : ["Сніжок", "Бублик", "Аляска", "Буран", "Хмаринка", "Північ", "Ласка", "Вовчик"];
+    const title = kind === "fox" ? "Приручити лисицю" : kind === "shepherd" ? "Приручити вівчарку" : "Приручити хаскі";
+    const text = kind === "fox" ? "Руда лисиця з цікавістю нюхає вашу руку. Дайте їй ім'я — і вона ходитиме за вами на всіх картах. Уміє «мишкувати»: стрибає й пірнає в сніг."
+      : kind === "shepherd" ? "Вівчарка сідає поруч і дивиться відданими очима. Дайте їй ім'я — і вона ходитиме за вами на всіх картах. Уміє «охороняти»: оббігає вас колом."
+      : "Хаскі довірливо дивиться на вас. Дайте йому ім'я — і він ходитиме за вами на всіх картах.";
+    this.openModal(title, (b) => {
+      b.innerHTML = `<div class="tame"><img class="tame-pic" src="${iconUrl(kind === "husky" ? "smile" : "paw")}" alt=""><p>${text} Залишити улюбленця можна в притулку Northland і забрати будь-коли. Улюбленець може бути лише один.</p></div>`;
       const row = el("div", "name-row");
       const inp = el("input");
       inp.maxLength = 14;
@@ -1444,16 +1461,17 @@ export class UI {
     if (!on) { document.body.style.removeProperty("--bb-h"); return; }
     const p = this.profile;
     bar.innerHTML = "";
-    const tab = this.buildTab || "furn";
+    const mate = g.buildingAsMate();
+    const tab = mate ? "furn" : this.buildTab || "furn";
     const head = el("div", "build-head", `${ico("house")}`);
     const tabs = el("div", "build-tabs");
-    for (const [k, n] of [["furn", "Меблі"], ["color", "Колір будинку"], ["people", "Мешканці"]]) {
+    for (const [k, n] of mate ? [["furn", "Меблі (ви сусід)"]] : [["furn", "Меблі"], ["color", "Колір будинку"], ["people", "Мешканці"]]) {
       const t = el("button", "tab" + (tab === k ? " on" : ""), n);
       t.onclick = () => { this.buildTab = k; this.showBuild(true, g); };
       tabs.appendChild(t);
     }
     head.appendChild(tabs);
-    head.appendChild(el("span", "hint", tab === "color" ? "Колір бачать усі гравці й він переїде з вами в наступний будинок" : tab === "people" ? "" : IS_TOUCH ? "Виберіть річ знизу або торкніться поставленої" : "Клік — поставити / вибрати · ПКМ — у рюкзак · R — повернути · C — колір"));
+    head.appendChild(el("span", "hint", mate ? "Ставте свої меблі й переставляйте будь-які. Прибрати чи продати може лише господар" : tab === "color" ? "Колір бачать усі гравці й він переїде з вами в наступний будинок" : tab === "people" ? "" : IS_TOUCH ? "Виберіть річ знизу або торкніться поставленої" : "Клік — поставити / вибрати · ПКМ — у рюкзак · R — повернути · C — колір"));
     const done = el("button", "btn small green", "Готово");
     done.onclick = () => g.toggleBuild(false);
     head.appendChild(done);
@@ -1524,15 +1542,17 @@ export class UI {
       }
       act.appendChild(box);
     };
-    const target = b.target != null ? p.layout[b.target] : null;
+    const target = b.target != null ? g.editLayout()[b.target] : null;
     if (target) {
       const f = FURN[target.t];
       act.appendChild(el("b", "act-name", escapeHtml(f.name)));
       if (!f.wall) btn(`${ico("run")}<span>Повернути</span>`, "", () => g.rotateBuild(), "Повернути (R)");
       swatches(target.t, (target.v || 0) % (f.v || 1));
       btn("Перемістити", "", () => g.moveTarget());
-      btn("У рюкзак", "", () => g.returnTarget(), "Прибрати в рюкзак (Delete)");
-      btn(`Продати ${coinHtml(g.sellPrice(target.t))}`, "red", () => g.sellTarget());
+      if (!mate) {
+        btn("У рюкзак", "", () => g.returnTarget(), "Прибрати в рюкзак (Delete)");
+        btn(`Продати ${coinHtml(g.sellPrice(target.t))}`, "red", () => g.sellTarget());
+      }
       btn("X", "", () => g.cancelBuildSel(), "Зняти вибір");
     } else if (b.sel) {
       const f = FURN[b.sel];
@@ -1543,8 +1563,8 @@ export class UI {
         if (b.preview) btn("Поставити", "green", () => g.confirmPreview());
         else act.appendChild(el("span", "hint", "Торкніться підлоги, щоб приміряти"));
       } else act.appendChild(el("span", "hint", "Клацніть на підлозі, щоб поставити"));
-      btn(`Продати ${coinHtml(g.sellPrice(b.sel))}`, "red", () => { g.sellFromBag(b.sel); this.showBuild(true, g); });
-      btn("Сховати", "", () => g.cancelBuildSel());
+      if (!b.carry) btn(`Продати ${coinHtml(g.sellPrice(b.sel))}`, "red", () => { g.sellFromBag(b.sel); this.showBuild(true, g); });
+      btn(b.carry ? "Повернути на місце" : "Сховати", "", () => g.cancelBuildSel());
     }
     if (act.children.length) bar.appendChild(act);
     const list = el("div", "build-list");

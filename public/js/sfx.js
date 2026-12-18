@@ -89,6 +89,7 @@ const SOUNDS = {
   place: () => { noise(ac.currentTime, 0.06, { vol: 0.14, freq: 600 }); tone(220, ac.currentTime, 0.08, { type: "sine", vol: 0.12 }); },
   spark: () => noise(ac.currentTime, 0.4, { vol: 0.06, type: "highpass", freq: 6000 }),
   strum: () => { const t = ac.currentTime; [52, 57, 62, 67, 71, 76].forEach((n, i) => tone(NOTE(n), t + i * 0.025, 0.9, { type: "triangle", vol: 0.05 })); },
+  yip: () => { const t = ac.currentTime; tone(900, t, 0.06, { type: "square", vol: 0.05, to: 1300 }); tone(1100, t + 0.1, 0.07, { type: "square", vol: 0.05, to: 700 }); },
   bark: () => { const t = ac.currentTime; tone(520, t, 0.07, { type: "square", vol: 0.07, to: 300 }); noise(t, 0.05, { vol: 0.05, type: "bandpass", freq: 900 }); tone(580, t + 0.13, 0.08, { type: "square", vol: 0.07, to: 320 }); },
   gift: () => { melody([79, 84, 88], 0.06, { vol: 0.06, type: "triangle" }); },
   // эмоции
