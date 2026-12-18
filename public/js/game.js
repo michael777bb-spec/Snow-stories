@@ -6,7 +6,7 @@ import { T, OBJ, FURN, isSolid, tileAt, makeObject, prepareObject, renderGround,
 import { buildMap, buildInterior, MAP_INFO } from "./maps.js";
 import { drawPanorama, skyColors } from "./panorama.js";
 import { animalSprite } from "./animals.js";
-import { saveProfile, addCoins, invAdd, furnAdd } from "./profile.js";
+import { saveProfile, addCoins, invAdd, furnAdd, PET_KINDS, PET_ORDER, petKind } from "./profile.js";
 import { sfx } from "./sfx.js";
 import { TRAIN, TRAIN_DOORS, trainState, trainSprite, departAt } from "./train.js";
 
@@ -74,13 +74,18 @@ export function nextAvalanche(sec, mapId) {
   return null;
 }
 
-// улюбленці: хаскі (Northland), лисиця (Aurora), вівчарка (Amela)
-export const PET_KINDS = {
-  husky: { name: "Хаскі", acc: "хаскі", voice: "Гав!", where: "Northland" },
-  fox: { name: "Лисиця", acc: "лисицю", voice: "Тяв!", where: "Aurora", unique: "pounce" },
-  shepherd: { name: "Вівчарка", acc: "вівчарку", voice: "Гав!", where: "Amela", unique: "guard" },
-};
-const petKind = (k) => (PET_KINDS[k] ? k : "husky");
+// улюбленці: хаскі (Northland), лисиця (Aurora), вівчарка (Amela) — до трьох, по одному кожного виду
+export { PET_KINDS };
+const PET_ACTS = ["fetch", "sit", "stand", "spin", "jump", "pet", "treat", "pounce", "guard"];
+
+// улюбленці іншого гравця з його look: нові версії шлють ім'я кожного виду, старі — одного «pet»
+function remotePetList(look) {
+  if (!look) return [];
+  if (PET_ORDER.some((k) => typeof look[PET_KINDS[k].look] === "string")) {
+    return PET_ORDER.filter((k) => look[PET_KINDS[k].look]).map((k) => ({ kind: k, name: look[PET_KINDS[k].look] }));
+  }
+  return look.pet ? [{ kind: petKind(look.petKind), name: look.pet }] : [];
+}
 
 function emoteState(pl, now) {
   const em = pl.emote;
@@ -142,11 +147,11 @@ export class Game {
     this.outdoor._paper = this.paperMap;
     this.touchRun = false;
     this.touchUI = "ontouchstart" in window || navigator.maxTouchPoints > 0;
-    // хаскі-улюбленець
-    this.pet = null;
-    const pp = this.profile.pet;
-    this.profile.look.pet = pp && pp.at === "me" ? pp.name : "";
-    if (pp && pp.at === "me") this.pet = { x: sp.x - 14, y: sp.y + 4, left: false, anim: 0, moving: false, kind: petKind(pp.kind) };
+    // улюбленці, що ходять за гравцем (до трьох, по одному кожного виду)
+    this.pets = new Map();
+    for (const pp of this.myPets()) if (pp.at === "me") this.pets.set(pp.kind, this.newPetState(pp.kind));
+    this.placePets(sp.x, sp.y);
+    this.applyPetLook();
     this.lastShovel = -99;
     this.vignette = null;
     this.giftFx = [];
@@ -446,9 +451,13 @@ export class Game {
       // машиніст за дверима кабіни: з ним говорять від дверей (пріоритет над кріслами поруч)
       if (nn.talk && d < 26) consider({ kind: "talk", npc: nn }, d + 3);
       if (nn.kind === "reindeer" && d < 20) consider({ kind: "ride", npc: nn }, d + 1);
-      if ((nn.kind === "husky" || nn.tame) && d < 18 && !this.profile.pet) consider({ kind: "tame", npc: nn }, d + 1);
+      // приручити можна вид, якого у вас ще немає (двох однакових — ні)
+      if ((nn.kind === "husky" || nn.tame) && d < 18 && !this.petInfo(petKind(nn.kind))) consider({ kind: "tame", npc: nn }, d + 1);
     }
-    if (this.pet && dist(fx, fy + 4, this.pet.x, this.pet.y) < 18) consider({ kind: "petpet" }, dist(fx, fy + 4, this.pet.x, this.pet.y) + 3);
+    for (const [k, pet] of this.pets) {
+      const d = dist(fx, fy + 4, pet.x, pet.y);
+      if (d < 18) consider({ kind: "petpet", pet: k }, d + 3);
+    }
     if (this.sceneId === "out") {
       for (const pile of this.jobs.piles) {
         const d = dist(fx, fy, pile.x, pile.y);
@@ -483,10 +492,11 @@ export class Game {
       case "lift": return it.label;
       case "ride": return "Покататися на олені";
       case "tame": return `Приручити ${PET_KINDS[petKind(it.npc.kind)].acc}`;
-      case "petpet": return `Грати з ${this.profile.pet?.name || "улюбленцем"}`;
+      case "petpet": return `Грати з ${this.petInfo(it.pet)?.name || "улюбленцем"}`;
       case "shelter": {
-        const pt = this.profile.pet;
-        if (!pt) return "Притулок для улюбленців";
+        const list = this.myPets();
+        if (list.length !== 1) return "Притулок для улюбленців";
+        const pt = list[0];
         return pt.at === "shelter" ? `Забрати ${pt.name} з притулку` : `Залишити ${pt.name} у притулку`;
       }
       case "sleep": return "Поспати";
@@ -548,7 +558,11 @@ export class Game {
       case "lift": this.startLift(it.dir); break;
       case "ride": this.mountDeer(it.npc); break;
       case "tame": this.ui.openTame((name) => this.tamePet(name, petKind(it.npc.kind)), petKind(it.npc.kind)); break;
-      case "petpet": this.ui.openPetMenu((a) => (a === "release" ? this.releasePet() : this.petAction(a)), this.petSitting(), petKind(this.profile.pet?.kind)); break;
+      case "petpet": {
+        const k = it.pet;
+        if (this.petInfo(k)) this.ui.openPetMenu(this.petInfo(k), (a) => (a === "release" ? this.releasePet(k) : this.petAction(k, a)), this.petSitting(k));
+        break;
+      }
       case "shelter": this.shelterAction(); break;
       case "sleep": this.sleep(it.o); break;
       case "pile": this.jobs.shovel = { pile: it.pile, t: 0 }; break;
@@ -1016,7 +1030,7 @@ export class Game {
     const p = this.player;
     p.x = x; p.y = y; p.dir = 0; p.vx = p.vy = 0; p.sit = null;
     this.parts = []; this.snowballs = [];
-    if (this.pet) { this.pet.x = p.x - 12; this.pet.y = p.y + 2; }
+    this.placePets(p.x, p.y);
     this.ui.onSceneChange(this);
   }
 
@@ -1098,61 +1112,104 @@ export class Game {
     if (say) this.ui.toast("Олень повернувся на ферму");
   }
 
-  // ---------- улюбленець ----------
-  tamePet(name, kind = "husky") {
-    const p = this.profile;
-    kind = petKind(kind);
-    p.pet = { name: (name || (kind === "fox" ? "Руда" : kind === "shepherd" ? "Рекс" : "Сніжок")).slice(0, 14), at: "me", since: Date.now(), kind };
-    this.syncPetLook();
-    this.pet = { x: this.player.x - 14, y: this.player.y + 4, left: false, anim: 0, moving: false, emote: this.time + 3, kind };
-    sfx("house");
-    this.ui.toast(`${p.pet.name} тепер з вами! ${PET_KINDS[kind].name} ходитиме за вами на всіх картах`);
+  // ---------- улюбленці ----------
+  myPets() {
+    if (!Array.isArray(this.profile.pets)) this.profile.pets = [];
+    return this.profile.pets;
+  }
+  petInfo(kind) { return this.myPets().find((p) => p.kind === kind) || null; }
+
+  newPetState(kind, extra = {}) {
+    const p = this.player;
+    return { x: p.x - 14, y: p.y + 4, left: false, anim: 0, moving: false, kind, ...extra };
   }
 
-  // відпустити улюбленця (щоб приручити іншого)
-  releasePet() {
-    const pp = this.profile.pet;
-    if (!pp) return;
-    this.profile.pet = null;
-    this.pet = null;
+  // порядок у «зграї» завжди однаковий: хаскі, лисиця, вівчарка
+  orderPets() {
+    this.pets = new Map(PET_ORDER.filter((k) => this.pets.has(k)).map((k) => [k, this.pets.get(k)]));
+    this.profile.pets = this.myPets().slice().sort((a, b) => PET_ORDER.indexOf(a.kind) - PET_ORDER.indexOf(b.kind));
+  }
+
+  // поставити улюбленців поруч із гравцем (після переходу між сценами чи картами)
+  placePets(x, y) {
+    let i = 0;
+    for (const pet of this.pets.values()) {
+      const o = [[-12, 2], [-24, 8], [12, 8]][i++] || [-12, 2];
+      pet.x = x + o[0]; pet.y = y + o[1];
+    }
+  }
+
+  tamePet(name, kind = "husky") {
+    kind = petKind(kind);
+    if (this.petInfo(kind)) { this.ui.toast(`${PET_KINDS[kind].name} у вас уже є. Двох однакових улюбленців мати не можна`); return; }
+    const entry = { name: (name || PET_KINDS[kind].def).slice(0, 14), at: "me", since: Date.now(), kind };
+    this.myPets().push(entry);
+    this.pets.set(kind, this.newPetState(kind, { emote: this.time + 3 }));
+    this.orderPets();
     this.syncPetLook();
-    this.ui.toast(`${pp.name} — знову на волі. Можна приручити нового улюбленця`);
+    sfx("house");
+    const n = this.myPets().length;
+    this.ui.toast(`${entry.name} тепер з вами! ${PET_KINDS[kind].name} ходитиме за вами на всіх картах` + (n > 1 ? `. Улюбленців: ${n}` : ""));
+  }
+
+  // відпустити улюбленця на волю (тоді цей вид можна приручити знову)
+  releasePet(kind) {
+    const pp = this.petInfo(kind);
+    if (!pp) return;
+    this.profile.pets = this.myPets().filter((x) => x !== pp);
+    this.pets.delete(kind);
+    this.syncPetLook();
+    this.ui.toast(`${pp.name} — знову на волі. ${PET_KINDS[kind].name} можна приручити знову`);
+  }
+
+  // що бачать інші гравці: ім'я кожного улюбленця, який іде з вами
+  applyPetLook() {
+    const look = this.profile.look;
+    const withMe = this.myPets().filter((p) => p.at === "me");
+    for (const k of PET_ORDER) look[PET_KINDS[k].look] = withMe.find((p) => p.kind === k)?.name || "";
+    // для гравців зі старою версією гри — перший улюбленець
+    look.pet = withMe[0]?.name || "";
+    look.petKind = withMe[0]?.kind || "";
   }
 
   syncPetLook() {
-    const pp = this.profile.pet;
-    this.profile.look.pet = pp && pp.at === "me" ? pp.name : "";
-    this.profile.look.petKind = pp && pp.at === "me" ? petKind(pp.kind) : "";
+    this.applyPetLook();
     saveProfile(this.profile);
     this.ui.lookChanged();
   }
 
-  petPet() {
-    if (!this.pet) return;
-    this.pet.emote = this.time + 2.5;
-    sfx("e_heart");
+  shelterAction() {
+    const list = this.myPets();
+    if (!list.length) { this.ui.toast("Приручіть улюбленця: хаскі тут, лисицю в Aurora або вівчарку в Amela"); return; }
+    if (list.length === 1) { this.toggleShelter(list[0].kind); return; }
+    // кілька улюбленців — обираємо, хто лишається, а хто йде з вами
+    this.ui.openShelter(() => this.myPets(), (k) => this.toggleShelter(k));
   }
 
-  shelterAction() {
-    const pp = this.profile.pet;
-    if (!pp) { this.ui.toast("Приручіть улюбленця: хаскі тут, лисицю в Aurora або вівчарку в Amela"); return; }
+  toggleShelter(kind) {
+    const pp = this.petInfo(kind);
+    if (!pp) return;
     if (pp.at === "shelter") {
       pp.at = "me";
-      this.pet = { x: this.player.x, y: this.player.y + 10, left: false, anim: 0, moving: false, emote: this.time + 3, kind: petKind(pp.kind) };
+      const sh = this.shelterPets().find((st) => st.kind === kind);
+      this.pets.set(kind, this.newPetState(kind, { emote: this.time + 3, ...(sh ? { x: sh.x, y: sh.y } : {}) }));
+      this.orderPets();
       this.ui.toast(`${pp.name} знову з вами!`);
       sfx("e_heart");
     } else {
       pp.at = "shelter";
-      this.pet = null;
+      this.pets.delete(kind);
       this.ui.toast(`${pp.name} чекатиме вас у притулку Northland. Заберіть будь-коли`);
     }
     this.syncPetLook();
   }
 
-  // хаскі біжить за господарем (свій і чужі)
-  followPet(pet, ox, oy, dir, dt) {
+  // улюбленець біжить за господарем (свій і чужі); slot — місце в «зграї»: 0 — позаду, 1 і 2 — позаду обабіч
+  followPet(pet, ox, oy, dir, dt, slot = 0) {
     const back = [[0, -14], [14, 4], [-14, 4], [0, 14]][dir ?? 0] || [0, -14];
-    const tx = ox + back[0], ty = oy + back[1];
+    const L = Math.hypot(back[0], back[1]) || 1;
+    const k = slot ? 1.3 : 1, side = slot === 1 ? 12 : slot === 2 ? -12 : 0;
+    const tx = ox + back[0] * k - (back[1] / L) * side, ty = oy + back[1] * k + (back[0] / L) * side;
     const d = dist(pet.x, pet.y, tx, ty);
     if (d > 240) { pet.x = tx; pet.y = ty; }
     else if (d > 6) {
@@ -1163,41 +1220,76 @@ export class Game {
     } else pet.moving = false;
   }
 
-  shelterPet() {
-    const pp = this.profile.pet;
+  // улюбленці, які чекають у притулку (видно лише на карті з притулком)
+  shelterPets() {
     const sh = this.map.shelter;
-    if (!pp || pp.at !== "shelter" || !sh || this.sceneId !== "out") return null;
-    this._shelterPet = this._shelterPet || { x: sh.x, y: sh.y, left: false, anim: 0, moving: false };
-    const sp = this._shelterPet;
-    sp.kind = petKind(pp.kind);
-    sp.left = Math.floor(this.time / 4) % 2 === 0;
-    return sp;
+    if (!sh || this.sceneId !== "out") return [];
+    const list = this.myPets().filter((p) => p.at === "shelter");
+    this._shelterPets = this._shelterPets || new Map();
+    return list.map((pp, i) => {
+      let st = this._shelterPets.get(pp.kind);
+      if (!st) { st = { x: sh.x, y: sh.y, left: false, anim: 0, moving: false, kind: pp.kind }; this._shelterPets.set(pp.kind, st); }
+      st.x = sh.x + (i - (list.length - 1) / 2) * 16; st.y = sh.y;
+      st.left = Math.floor(this.time / 4 + i) % 2 === 0;
+      st.name = pp.name;
+      return st;
+    });
+  }
+
+  // де сидить улюбленець іншого гравця (або null)
+  remoteSitPos(r, kind, legacyKind) {
+    if (Array.isArray(r.pk)) {
+      const v = r.pk[PET_ORDER.indexOf(kind)];
+      return Array.isArray(v) ? v : null;
+    }
+    return kind === legacyKind && Array.isArray(r.ps) ? r.ps : null;
   }
 
   updatePet(dt) {
     const p = this.player;
-    if (this.pet && !this.updatePetAct(this.pet, p, dt)) this.followPet(this.pet, p.x, p.y, p.dir, dt);
+    let i = 0;
+    for (const pet of this.pets.values()) {
+      if (!this.updatePetAct(pet, p, dt)) this.followPet(pet, p.x, p.y, p.dir, dt, i);
+      i++;
+    }
     for (const r of this.remotes.values()) {
-      if (!r.look?.pet) { r.petSt = null; continue; }
-      r.petSt = r.petSt || { x: r.x, y: r.y, left: false, anim: 0, moving: false };
-      r.petSt.kind = petKind(r.look.petKind);
-      if (!this.updatePetAct(r.petSt, r, dt)) this.followPet(r.petSt, r.x, r.y, r.d, dt);
+      const want = remotePetList(r.look);
+      if (!want.length) { r.petSts = null; continue; }
+      r.petSts = r.petSts || new Map();
+      for (const k of [...r.petSts.keys()]) if (!want.some((w) => w.kind === k)) r.petSts.delete(k);
+      want.forEach((w, j) => {
+        let st = r.petSts.get(w.kind);
+        if (!st) { st = { x: r.x, y: r.y, left: false, anim: 0, moving: false, kind: w.kind }; r.petSts.set(w.kind, st); }
+        st.name = w.name;
+        // сидить, доки господар не скаже «Встати!» (видно й тим, хто зайшов пізніше)
+        if (st.seq !== r.petSeq) {
+          st.seq = r.petSeq;
+          const pos = this.remoteSitPos(r, w.kind, want[0].kind);
+          const sitting = st.act?.a === "sit";
+          if (pos) { st.x = pos[0]; st.y = pos[1]; if (!sitting) st.act = { a: "sit", t0: this.time }; }
+          else if (sitting) st.act = null;
+        }
+        if (!this.updatePetAct(st, r, dt)) this.followPet(st, r.x, r.y, r.d, dt, j);
+      });
+      if ([...r.petSts.keys()].join() !== want.map((w) => w.kind).join()) r.petSts = new Map(want.map((w) => [w.kind, r.petSts.get(w.kind)]));
     }
   }
 
   // ---------- ігри з хаскі ----------
-  petSitting() { return this.pet?.act?.a === "sit"; }
+  petSitting(kind) { return this.pets.get(kind)?.act?.a === "sit"; }
 
-  petAction(a) {
-    if (!this.pet) return;
-    if (this.petSitting() && !["stand", "pet", "treat", "sit"].includes(a)) { this.ui.toast(`${this.profile.pet?.name || "Улюбленець"} сидить. Спершу скажіть «Встати!»`); return; }
+  petAction(kind, a) {
+    const pet = this.pets.get(kind);
+    if (!pet) return;
+    if (this.petSitting(kind) && !["stand", "pet", "treat", "sit"].includes(a)) { this.ui.toast(`${this.petInfo(kind)?.name || "Улюбленець"} сидить. Спершу скажіть «Встати!»`); return; }
     if (a === "treat") {
       const food = ["cookie", "bun", "croissant", "donut", "pancakes"].find((id) => (this.profile.inv[id] || 0) > 0);
       if (!food) { this.ui.toast("Потрібні ласощі з кафе: пряник, булочка, круасан чи пончик"); return; }
       invAdd(this.profile, food, -1);
     }
-    this.startPetAct(this.pet, this.player, this.player.dir, a);
-    this.net?.send({ t: "emote", e: "p" + a });
+    this.startPetAct(pet, this.player, this.player.dir, a);
+    // «pfetch.1» — дія й номер виду (0 хаскі, 1 лисиця, 2 вівчарка)
+    this.net?.send({ t: "emote", e: "p" + a + "." + PET_ORDER.indexOf(kind) });
   }
 
   startPetAct(pet, owner, dir, a) {
@@ -1465,7 +1557,7 @@ export class Game {
     p.x = map.spawn.x; p.y = map.spawn.y; p.dir = 3; p.vx = p.vy = 0; p.sit = null;
     this.jobs.fishing = null;
     this.parts = []; this.snowballs = [];
-    if (this.pet) { this.pet.x = p.x - 12; this.pet.y = p.y + 2; }
+    this.placePets(p.x, p.y);
     if (map.interior === "house") this.refreshFurniture();
     this.ui.onSceneChange(this);
   }
@@ -1484,7 +1576,7 @@ export class Game {
     if (pos) { p.x = pos.x; p.y = pos.y; }
     p.dir = 0; p.sit = null;
     this.parts = []; this.snowballs = [];
-    if (this.pet) { this.pet.x = p.x - 12; this.pet.y = p.y + 2; }
+    this.placePets(p.x, p.y);
     this.ui.onSceneChange(this);
   }
 
@@ -2174,12 +2266,9 @@ export class Game {
         if (!r) return;
         if (r.sc !== m.sc) { r.x = m.x; r.y = m.y; }
         r.tx = m.x; r.ty = m.y; r.d = m.d; r.m = m.m; r.sc = m.sc; r.a = m.a; r.h = m.h; r.r = m.r;
-        // хаскі сидить, доки господар не скаже «Встати!» (видно й тим, хто зайшов пізніше)
-        if (r.petSt) {
-          const sitting = r.petSt.act?.a === "sit";
-          if (m.ps && !sitting) { r.petSt.x = m.ps[0]; r.petSt.y = m.ps[1]; r.petSt.act = { a: "sit", t0: this.time }; }
-          else if (!m.ps && sitting) r.petSt.act = null;
-        }
+        // хто з улюбленців сидить (застосовується в updatePet)
+        const pkKey = JSON.stringify([m.pk || 0, m.ps || 0]);
+        if (pkKey !== r.pkKey) { r.pkKey = pkKey; r.pk = Array.isArray(m.pk) ? m.pk : null; r.ps = Array.isArray(m.ps) ? m.ps : null; r.petSeq = (r.petSeq || 0) + 1; }
         break;
       }
       case "look": {
@@ -2198,8 +2287,13 @@ export class Game {
       case "giftfx": this.addGiftFx(m.from, m.to, m.g); break;
       case "emote": {
         const r = this.remotes.get(m.id);
-        if (typeof m.e === "string" && m.e.length > 1 && m.e[0] === "p" && ["pfetch", "psit", "pspin", "pjump", "ppet", "ptreat"].includes(m.e)) {
-          if (r?.petSt && r.sc === this.sceneId) this.startPetAct(r.petSt, r, r.d, m.e.slice(1));
+        const pm = typeof m.e === "string" ? /^p([a-z]+)(?:\.([0-2]))?$/.exec(m.e) : null;
+        if (pm && PET_ACTS.includes(pm[1])) {
+          if (r?.petSts && r.sc === this.sceneId) {
+            const kind = pm[2] != null ? PET_ORDER[+pm[2]] : remotePetList(r.look)[0]?.kind;
+            const st = kind && r.petSts.get(kind);
+            if (st) this.startPetAct(st, r, r.d, pm[1]);
+          }
           break;
         }
         if (r) {
@@ -2294,7 +2388,12 @@ export class Game {
     const p = this.player;
     const sc = this.cutscene?.type === "ride" ? "ride" : this.sceneId;
     const st = { x: Math.round(p.x), y: Math.round(p.y), d: p.dir, m: p.moving ? 1 : 0, sc, a: p.buried ? "buried" : p.climb ? "climb" : p.sleep ? "sleep" : p.lift ? "lift" : p.ride ? p.ride.gear : p.mount ? "deer" : p.sit ? (p.sit.face === "up" ? "situp" : "sit") : this.jobs.fishing ? "fish" : "", h: p.held || "", r: this.roleId() };
-    if (this.petSitting()) st.ps = [Math.round(this.pet.x), Math.round(this.pet.y)];
+    const pk = PET_ORDER.map((k) => (this.petSitting(k) ? [Math.round(this.pets.get(k).x), Math.round(this.pets.get(k).y)] : 0));
+    if (pk.some(Boolean)) {
+      st.pk = pk;
+      const lk = this.profile.look.petKind; // для старих версій гри
+      if (lk && this.petSitting(lk)) st.ps = pk[PET_ORDER.indexOf(lk)];
+    }
     const key = JSON.stringify(st);
     const now = this.time;
     if ((key !== this.lastSentKey && now - this.lastSend > 0.09) || now - this.lastSend > 2) {
@@ -2494,10 +2593,9 @@ export class Game {
     if (!(this.cutscene && this.cutscene.type === "ride") && !p.lift) draw.push({ y: sortY(p, true) ?? p.y + (p.sit ? 8 : 0), pl: p, self: true });
     for (const r of this.remotes.values()) if (r.sc === this.sceneId && r.a !== "lift") draw.push({ y: sortY(r, false) ?? r.y + (r.a === "sit" || r.a === "situp" ? 8 : 0), pl: r });
     for (const n of this.npcs.get(this.sceneId) || []) if (!n.hidden) draw.push({ y: n.y + (n.sit ? 8 : 0), npc: n });
-    if (this.pet && !(this.cutscene && this.cutscene.type === "ride")) draw.push({ y: this.pet.y, pet: this.pet });
-    for (const r of this.remotes.values()) if (r.petSt && r.sc === this.sceneId) draw.push({ y: r.petSt.y, pet: r.petSt });
-    const shelterPet = this.shelterPet();
-    if (shelterPet) draw.push({ y: shelterPet.y, pet: shelterPet });
+    if (!(this.cutscene && this.cutscene.type === "ride")) for (const pet of this.pets.values()) draw.push({ y: pet.y, pet });
+    for (const r of this.remotes.values()) if (r.petSts && r.sc === this.sceneId) for (const pet of r.petSts.values()) draw.push({ y: pet.y, pet });
+    for (const pet of this.shelterPets()) draw.push({ y: pet.y, pet });
     let trainNow = null;
     if (map.rail && this.sceneId === "out") {
       trainNow = trainState(worldNow() / 1000, map.rail.stopX);
@@ -3262,12 +3360,11 @@ export class Game {
         this.bubble(ctx, txt, SX(pl.x), yTop, fs, pl.bubble.me);
       }
     }
-    // імена хаскі
+    // імена улюбленців
     const pets = [];
-    if (this.pet) pets.push([this.pet, this.profile.pet?.name]);
-    for (const r of this.remotes.values()) if (r.petSt && r.sc === this.sceneId) pets.push([r.petSt, r.look?.pet]);
-    const shp = this.shelterPet();
-    if (shp) pets.push([shp, this.profile.pet?.name]);
+    if (!(this.cutscene && this.cutscene.type === "ride")) for (const [k, pet] of this.pets) pets.push([pet, this.petInfo(k)?.name]);
+    for (const r of this.remotes.values()) if (r.petSts && r.sc === this.sceneId) for (const pet of r.petSts.values()) pets.push([pet, pet.name]);
+    for (const pet of this.shelterPets()) pets.push([pet, pet.name]);
     for (const [pt, nm] of pets) {
       const top = nm ? this.nameplate(ctx, SX(pt.x), SY(pt.y - 16 - (pt.hop || 0)), nm, { npc: true, alpha: 0.85 }) : SY(pt.y - 18);
       if (pt.say && this.time < pt.say.until) this.bubble(ctx, pt.say.text, SX(pt.x), top, fs, false);

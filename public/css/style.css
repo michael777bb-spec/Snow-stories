@@ -833,3 +833,8 @@ body.building .joy-zone, body.building .joy { display: none !important; }
 @media (max-height: 520px) { .alert { top: 54px; font-size: 8px; padding: 5px 10px; } }
 .pet-btn.pet-unique { background: linear-gradient(#ffb86a, #e0793a); color: #2a1d0e; }
 .pet-release { display: block; margin: 8px auto 0; }
+.shelter-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.shelter-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); }
+.shelter-pic { width: 54px; height: 40px; object-fit: contain; flex-shrink: 0; image-rendering: pixelated; }
+.shelter-txt { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.shelter-txt span { opacity: 0.75; font-size: 0.85em; }

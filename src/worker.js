@@ -295,7 +295,9 @@ export class GameRoom extends DurableObject {
         s.h = str(msg.h, 16);
         s.r = str(msg.r, 12);
         s.ps = Array.isArray(msg.ps) ? [num(msg.ps[0], 0, 5000), num(msg.ps[1], 0, 5000)] : 0;
-        this.broadcast({ t: "s", id: s.id, x: s.x, y: s.y, d: s.d, m: s.m, sc: s.sc, a: s.a, h: s.h, r: s.r, ps: s.ps }, s);
+        // де сидять улюбленці: [хаскі, лисиця, вівчарка], кожен — [x, y] або 0
+        s.pk = Array.isArray(msg.pk) ? [0, 1, 2].map((i) => (Array.isArray(msg.pk[i]) ? [num(msg.pk[i][0], 0, 5000), num(msg.pk[i][1], 0, 5000)] : 0)) : 0;
+        this.broadcast({ t: "s", id: s.id, x: s.x, y: s.y, d: s.d, m: s.m, sc: s.sc, a: s.a, h: s.h, r: s.r, ps: s.ps, pk: s.pk }, s);
         if (wasSleep !== (s.a === "sleep")) this.checkSleep();
         break;
       }
@@ -411,7 +413,7 @@ export class GameRoom extends DurableObject {
       }
       case "emote": {
         const e = str(msg.e, 12);
-        if (!/^[a-z]+$/.test(e)) return;
+        if (!/^[a-z]+(\.[0-2])?$/.test(e)) return; // «pfetch.1» — дія улюбленця й номер його виду
         this.broadcast({ t: "emote", id: s.id, e }, s);
         break;
       }

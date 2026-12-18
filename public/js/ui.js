@@ -3,7 +3,7 @@ import { PAL, HATS, COATS, GLASSES, HAIR_STYLES, AGES, OUTFIT_KEYS, MAX_PLAYERS,
 import { getCharSprite, ITEMS, DRINKS, FOODS, GEAR, itemIcon } from "./sprites.js";
 import { FURN, FURN_CATS, furnIcon, furnSwatch, WALLS, HOUSE_ROOFS, HOUSE_INNER, SOUV_SETS } from "./world.js";
 import { MAP_INFO } from "./maps.js";
-import { saveProfile, addCoins, invAdd, furnAdd, cloud, formatCode, parseCode, fetchCloudProfile, normalizeProfile, flushProfile } from "./profile.js";
+import { saveProfile, addCoins, invAdd, furnAdd, cloud, formatCode, parseCode, fetchCloudProfile, normalizeProfile, flushProfile, PET_KINDS, petKind } from "./profile.js";
 import { ico, iconUrl, iconCanvas } from "./icons.js";
 import { drawPanorama } from "./panorama.js";
 import { sfx, isMuted, setMuted } from "./sfx.js";
@@ -14,6 +14,17 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 // колесо емоцій: [ключ, іконка, назва]
 const EMOTE_WHEEL = [["sit", "sitdown", "Сісти"], ["wave", "hand", "Привіт"], ["heart", "heart", "Любов"], ["laugh", "laughface", "Сміх"], ["wow", "wowface", "Ого!"], ["dance", "note", "Танець"], ["cold", "brr", "Брр!"], ["zzz", "zzz", "Сон"], ["what", "question", "Що?"]];
 export const IS_TOUCH = typeof window !== "undefined" && ("ontouchstart" in window || navigator.maxTouchPoints > 0);
+
+// піксельний портрет улюбленця для <img>
+function petPic(img, kind, scale = 4) {
+  import("./animals.js").then(({ animalSprite }) => {
+    const s = animalSprite(petKind(kind), 0, false);
+    const [c, ctx] = makeCanvas(s.width * scale, s.height * scale);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(s, 0, 0, c.width, c.height);
+    img.src = c.toDataURL();
+  });
+}
 
 export function coinHtml(n, cls = "") {
   return `<span class="coin ${cls}">${ico("coin")}<b>${n}</b></span>`;
@@ -620,7 +631,7 @@ export class UI {
     if (g.myHouse) st.push(["house", "Ваш будинок №" + g.myHouse.slice(1)]);
     const mh = g.mateHouse();
     if (mh && mh !== g.myHouse) st.push(["house", "Ваш дім №" + mh.slice(1) + " (сусід)"]);
-    if (g.profile.pet) st.push(["smile", g.profile.pet.at === "me" ? "Хаскі " + g.profile.pet.name : g.profile.pet.name + " у притулку"]);
+    for (const pt of g.profile.pets || []) st.push(["paw", pt.at === "me" ? PET_KINDS[petKind(pt.kind)].name + " " + pt.name : pt.name + " у притулку"]);
     set("hud-status", st.map(([i, t]) => `<span class="chip">${ico(i)}${escapeHtml(t)}</span>`).join(""), true);
     // подпись основной сенсорной кнопки
     if (IS_TOUCH) {
@@ -787,7 +798,7 @@ export class UI {
           <p>${ico("moon")} <b>Сон:</b> увечері, із заходом сонця (з 16:30), або вночі ляжте в ліжко (своє чи в гостях, E). Якщо спить більшість гравців карти, ніч минає і для всіх настає ранок 07:00.</p>
           <p>${ico("map")} <b>Потяг:</b> на вокзалі Amela й Northland потяг приходить кожні 2 хвилини й стоїть хвилину. Зайдіть у вагон (E біля дверей), сядьте в крісло, попросіть чаю в провідниці — за ~2,5 хв ви на іншій карті. Розклад — біля дверей вокзалу.</p>
           <p>${ico("snowball")} <b>Лавина:</b> іноді лунає сирена й штормове попередження — за 45 с починається сильний буран, а посеред нього з гір сходить лавина. Сховайтеся в будь-якому приміщенні (кафе, крамниця, вокзал, будинок, вагон). Кого лавина застане надворі — засипле снігом, рятувальники відкопають і відведуть в укриття (−10 ❄).</p>
-          <p>${ico("paw")} <b>Улюбленці:</b> хаскі — у розпліднику Northland, лисиця — у парку «Зоряний» в Aurora (уміє «мишкувати»: пірнає носом у сніг), вівчарка — у парку на заході Amela (уміє «охороняти»: оббігає вас колом). Улюбленець може бути один; у меню гри його можна відпустити й приручити іншого.</p>
+          <p>${ico("paw")} <b>Улюбленці:</b> хаскі — у розпліднику Northland, лисиця — у парку «Зоряний» в Aurora (уміє «мишкувати»: пірнає носом у сніг), вівчарка — у парку на заході Amela (уміє «охороняти»: оббігає вас колом). Можна мати до трьох улюбленців — по одному кожного виду (двох однакових не можна). У притулку Northland оберіть, хто чекає там, а хто йде з вами. У меню гри улюбленця можна відпустити на волю.</p>
           <p>${ico("sitdown")} <b>Сісти:</b> емоція «Сісти» в колесі (Q) — персонаж сідає просто на землю обличчям туди, куди дивиться. Встати — E або рух.</p>
           <p>${ico("house")} <b>Сусіди:</b> сусід теж може облаштовувати спільний будинок (B): ставити свої меблі й переставляти будь-які. Прибрати чи продати меблі може лише господар.</p>
           <p>${ico("smile")} <b>Гардероб:</b> вік персонажа (дитина, підліток, дорослий) — у «Зовнішності», а у вкладці «Наряди» можна зберегти до трьох образів і перевдягатися одним натиском.</p>
@@ -995,10 +1006,10 @@ export class UI {
     }, { icon: "hand", cls: "small-modal" });
   }
 
-  // ігри з хаскі
-  openPetMenu(onPick, sitting = false, kind = "husky") {
-    const pt = this.profile.pet;
+  // ігри з улюбленцем
+  openPetMenu(pt, onPick, sitting = false) {
     if (!pt) return;
+    const kind = petKind(pt.kind);
     // «Сидіти!» ↔ «Встати!»: поки улюбленець сидить, активні ігри недоступні
     const acts = [["pet", "heart", "Погладити"], ["fetch", "snowball", "Кинути паличку"], sitting ? ["stand", "run", "Встати!"] : ["sit", "star", "Сидіти!"], ["spin", "smile", "Покрутитися"], ["jump", "run", "Стрибнути"], ["treat", "coin", "Ласощі"]];
     // унікальна дія кожного улюбленця
@@ -1019,9 +1030,31 @@ export class UI {
       const uniq = kind === "fox" ? "«Мишкувати» — лисиця підстрибує й пірнає носом у сніг, як на полюванні. " : kind === "shepherd" ? "«Охороняти» — вівчарка оббігає вас колом і гавкає на всіх чужих. " : "";
       b.appendChild(el("div", "hint", sitting ? `${escapeHtml(pt.name)} сидить і чекає. Скажіть «Встати!», щоб знову гратися й гуляти разом.` : uniq + "«Сидіти!» — сидітиме на місці, доки ви не скажете «Встати!». Ласощі — пряник, булочка, круасан чи пончик з кафе."));
       const rel = el("button", "btn small red pet-release", "Відпустити на волю");
-      rel.onclick = () => this.confirm(`Відпустити ${pt.name} на волю? Потім можна приручити іншого улюбленця.`).then((ok) => { if (ok) { this.closeModal(); onPick("release"); } });
+      rel.onclick = () => this.confirm(`Відпустити ${pt.name} на волю? Потім ${PET_KINDS[kind].acc} можна буде приручити знову.`).then((ok) => { if (ok) { this.closeModal(); onPick("release"); } });
       b.appendChild(rel);
-    }, { icon: "smile", cls: "small-modal" });
+    }, { icon: "paw", cls: "small-modal" });
+  }
+
+  // притулок Northland: обрати, хто чекає тут, а хто йде з вами
+  openShelter(getList, onToggle) {
+    const render = (b) => {
+      b.innerHTML = "<p>Улюбленці в притулку чекатимуть вас тут. Заберіть будь-кого будь-коли.</p>";
+      const list = el("div", "shelter-list");
+      for (const pt of getList()) {
+        const here = pt.at === "shelter";
+        const row = el("div", "shelter-row");
+        const pic = el("img", "shelter-pic");
+        pic.alt = "";
+        petPic(pic, pt.kind, 3);
+        const txt = el("div", "shelter-txt", `<b>${escapeHtml(pt.name)}</b><span>${PET_KINDS[petKind(pt.kind)].name} · ${here ? "у притулку" : "з вами"}</span>`);
+        const bt = el("button", "btn small" + (here ? " green" : ""), here ? "Забрати" : "Залишити");
+        bt.onclick = () => { onToggle(pt.kind); render(b); };
+        row.append(pic, txt, bt);
+        list.appendChild(row);
+      }
+      b.appendChild(list);
+    };
+    this.openModal("Притулок для улюбленців", render, { icon: "paw", cls: "small-modal" });
   }
 
   // хтось стукає у ваш будинок
@@ -1049,7 +1082,7 @@ export class UI {
       : kind === "shepherd" ? "Вівчарка сідає поруч і дивиться відданими очима. Дайте їй ім'я — і вона ходитиме за вами на всіх картах. Уміє «охороняти»: оббігає вас колом."
       : "Хаскі довірливо дивиться на вас. Дайте йому ім'я — і він ходитиме за вами на всіх картах.";
     this.openModal(title, (b) => {
-      b.innerHTML = `<div class="tame"><img class="tame-pic" src="${iconUrl(kind === "husky" ? "smile" : "paw")}" alt=""><p>${text} Залишити улюбленця можна в притулку Northland і забрати будь-коли. Улюбленець може бути лише один.</p></div>`;
+      b.innerHTML = `<div class="tame"><img class="tame-pic" src="${iconUrl(kind === "husky" ? "smile" : "paw")}" alt=""><p>${text} Залишити улюбленця можна в притулку Northland і забрати будь-коли. Можна мати до трьох улюбленців — по одному кожного виду.</p></div>`;
       const row = el("div", "name-row");
       const inp = el("input");
       inp.maxLength = 14;
@@ -1062,14 +1095,7 @@ export class UI {
       b.appendChild(sug);
       inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") ok.click(); });
       ok.onclick = () => { const v = inp.value.replace(/[<>]/g, "").trim() || "Сніжок"; this.closeModal(); onName(v); };
-      const pic = b.querySelector(".tame-pic");
-      import("./animals.js").then(({ animalSprite }) => {
-        const s = animalSprite("husky", 0, false);
-        const [c, ctx] = makeCanvas(s.width * 4, s.height * 4);
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(s, 0, 0, c.width, c.height);
-        pic.src = c.toDataURL();
-      });
+      petPic(b.querySelector(".tame-pic"), kind, 4);
     }, { icon: "smile", cls: "small-modal" });
   }
 

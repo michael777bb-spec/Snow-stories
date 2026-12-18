@@ -226,7 +226,7 @@ async function play(mapId, opts = {}) {
   const rail = game.outdoor.rail;
   if (opts.arrive && rail) {
     game.player.x = rail.arrive.x; game.player.y = rail.arrive.y; game.player.dir = 0;
-    if (game.pet) { game.pet.x = rail.arrive.x - 14; game.pet.y = rail.arrive.y + 4; }
+    game.placePets(rail.arrive.x, rail.arrive.y);
   }
 
   const hello = () => ({ name: profile.name, look: profile.look, x: game.player.x, y: game.player.y, sc: game.sceneId });

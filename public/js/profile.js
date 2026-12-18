@@ -3,6 +3,31 @@
 import { DEFAULT_LOOK } from "./util.js";
 
 const KEY = "snowstories.profile.v1";
+
+// улюбленці: хаскі (Northland), лисиця (Aurora), вівчарка (Amela).
+// Можна мати до трьох — по одному кожного виду.
+export const PET_ORDER = ["husky", "fox", "shepherd"];
+export const PET_KINDS = {
+  husky: { name: "Хаскі", acc: "хаскі", voice: "Гав!", where: "Northland", look: "petHusky", def: "Сніжок" },
+  fox: { name: "Лисиця", acc: "лисицю", voice: "Тяв!", where: "Aurora", unique: "pounce", look: "petFox", def: "Руда" },
+  shepherd: { name: "Вівчарка", acc: "вівчарку", voice: "Гав!", where: "Amela", unique: "guard", look: "petShepherd", def: "Рекс" },
+};
+export const petKind = (k) => (PET_KINDS[k] ? k : "husky");
+
+// список улюбленців: старий профіль з одним «pet» переходить у «pets»; один вид — лише раз
+export function normalizePets(p) {
+  const src = Array.isArray(p.pets) ? p.pets : p.pet && typeof p.pet === "object" ? [p.pet] : [];
+  const seen = new Set();
+  const out = [];
+  for (const it of src) {
+    if (!it || typeof it !== "object") continue;
+    const kind = petKind(it.kind);
+    if (seen.has(kind)) continue;
+    seen.add(kind);
+    out.push({ name: String(it.name || PET_KINDS[kind].def).slice(0, 14), at: it.at === "shelter" ? "shelter" : "me", since: Number(it.since) || Date.now(), kind });
+  }
+  return out.sort((a, b) => PET_ORDER.indexOf(a.kind) - PET_ORDER.indexOf(b.kind));
+}
 const CODE_ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 const STARTER = {
@@ -16,6 +41,7 @@ const STARTER = {
   houseColor: null,
   stats: { laps: 0, fish: 0, deliveries: 0, cups: 0, shoveled: 0 },
   history: [],
+  pets: [],
   earned: 0,
   spent: 0,
   gManual: false,
@@ -49,6 +75,8 @@ export function normalizeProfile(p) {
     outfits: [0, 1, 2].map((i) => (Array.isArray(p.outfits) && p.outfits[i] && typeof p.outfits[i] === "object" ? p.outfits[i] : null)),
   };
   if (!["child", "teen", "adult"].includes(out.look.age)) out.look.age = "adult";
+  out.pets = normalizePets(p);
+  delete out.pet;
   delete out.savedAt;
   // коньки теперь есть у всех с самого начала — возвращаем деньги за купленные
   if (out.inv.skates) {
