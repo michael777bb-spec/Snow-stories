@@ -15,6 +15,12 @@ export const MAP_INFO = {
     desc: "Монорейка з видом на гори та північне сяйво. Нагорі — оглядовий майданчик, ковзанка й кафе. Робота: бариста, ковзанка, прибирання снігу, риболовля, пошта. Лижі, санки й походи в гори.",
     color: "#36e0a0",
   },
+  carnival: {
+    name: "Карнавал",
+    sub: "Зимове свято",
+    desc: "Зимовий карнавал: карусель, колесо огляду, крижана гірка, тир і сцена. Щодня взимку — новий квест від ведучої: +100 сніжинок і +25 P/C у банку Planetar.",
+    color: "#ff8ab8",
+  },
   winterfell: {
     name: "Northland",
     sub: "",
@@ -461,10 +467,82 @@ const NPC_LOOKS = {
   baristaB: { skin: 3, hair: 0, hairColor: 0, hat: "beanie", hatColor: 14, coat: "sweater", coatColor: 4, scarf: -1, pants: 11, boots: 12, glasses: "round" },
   seller: { skin: 2, hair: 5, hairColor: 6, hat: "none", hatColor: 0, coat: "coat", coatColor: 3, scarf: 1, pants: 6, boots: 12, glasses: "none" },
   post: { skin: 1, hair: 0, hairColor: 5, hat: "ushanka", hatColor: 6, coat: "parka", coatColor: 6, scarf: 0, pants: 11, boots: 12, glasses: "round" },
+  host: { skin: 1, hair: 5, hairColor: 6, hat: "santa", hatColor: 0, coat: "coat", coatColor: 8, scarf: 2, pants: 11, boots: 0, glasses: "none", g: "f" },
   cashier: { skin: 0, hair: 5, hairColor: 2, hat: "none", hatColor: 6, coat: "coat", coatColor: 6, scarf: 2, pants: 11, boots: 11, glasses: "round", g: "f" },
   conductor: { skin: 1, hair: 2, hairColor: 1, hat: "beanie", hatColor: 6, coat: "coat", coatColor: 6, scarf: 2, pants: 11, boots: 11, glasses: "none", g: "f" },
   driver: { skin: 2, hair: 0, hairColor: 4, hat: "ushanka", hatColor: 6, coat: "parka", coatColor: 6, scarf: 2, pants: 11, boots: 11, glasses: "none", g: "m" },
 };
+
+// ======================= ЗИМОВИЙ КАРНАВАЛ =======================
+function buildCarnival() {
+  const b = newBuilder("carnival", 60, 50);
+  // площа й дорога від воріт
+  b.rect(7, 7, 46, 36, T.PLAZA);
+  b.rect(28, 43, 4, 5, T.PATH);
+  b.ellipse(30, 25, 9, 6, T.PLAZA);
+  // ворота
+  b.add("carngate", 27, 43);
+  b.label(30, 39.6, "Зимовий карнавал");
+  // сцена
+  b.add("stageback", 26, 8);
+  b.add("stagefloor", 26, 9);
+  b.label(29.5, 6.6, "Сцена");
+  // велика ялинка посередині (на неї теж можна залізти)
+  b.add("xtree", 28, 22);
+  // карусель, колесо огляду, крижана гірка
+  b.add("carousel", 11, 17);
+  b.interact(13, 20, "carousel", "Покататися на каруселі", {}, 16);
+  b.label(13.5, 13.4, "Карусель");
+  b.add("ferris", 42, 16);
+  b.interact(44, 18, "ferris", "Колесо огляду", {}, 18);
+  b.label(44.5, 9.6, "Колесо огляду");
+  b.add("iceslide", 10, 30);
+  b.interact(10, 32, "slide", "Скотитися з гірки", {}, 14);
+  b.reserve(10, 32, 4, 1);
+  b.label(11.5, 27, "Крижана гірка");
+  // тир: прилавок, огорожа й мішені
+  b.add("tir", 39, 36);
+  const targets = [];
+  for (let i = 0; i < 6; i++) { b.add("ctarget", 39 + i, 31); targets.push({ x: (39 + i) * TILE + 8, y: 31 * TILE + 12 }); }
+  for (let y = 31; y <= 35; y++) { b.add("railv", 38, y); b.add("railv", 45, y); }
+  for (let x = 39; x <= 44; x++) b.add("railh", x, 30);
+  b.label(41.5, 35.6, "Тир: влучте сніжкою (F)");
+  // квести: дошка й ведуча
+  b.add("questboard", 23, 37);
+  b.label(24, 35.4, "Квести карнавалу");
+  // кіоски
+  b.add("stall", 33, 37); b.interact(34, 39, "shop", "Какао й пряники", { shop: "cafe" }, 16);
+  b.add("stall", 17, 36); b.add("stall", 47, 25);
+  // паперові ліхтарики довкола площі (квест «Запали ліхтарики»)
+  const lanterns = [[16, 12], [38, 11], [51, 21], [50, 33], [20, 41], [8, 24]];
+  for (const [x, y] of lanterns) b.add("clantern", x, y);
+  for (const [x, y] of [[24, 13], [35, 13], [22, 31], [37, 31], [31, 41], [9, 38], [52, 12]]) if (b.isFree(x, y, 1, 1)) b.add("lanternpost", x, y);
+  for (const [x, y] of [[23, 26], [35, 26], [24, 19], [34, 19]]) b.add("bench", x, y);
+  b.add("snowman", 20, 15); b.add("snowman", 36, 28); b.add("snowman", 15, 34);
+  forestBorder(b, 3);
+  b.scatter("pine", 26, 3, 3, 57, 47, (t) => t === T.SNOW, (r) => ({ v: Math.floor(r() * 3) }));
+  b.scatter("bush", 12, 3, 3, 57, 47, (t) => t === T.SNOW);
+  const P = (x, y) => ({ x: x * TILE + 8, y: y * TILE + 8 });
+  return b.build({
+    name: "Карнавал",
+    spawn: { x: 30 * TILE, y: 46 * TILE },
+    houses: b.houses, places: b.places,
+    fireworks: true,
+    carnival: {
+      stage: [26 * TILE, 9 * TILE, 33 * TILE, 12 * TILE],
+      slide: { x: 10 * TILE, y: 30 * TILE },
+      carousel: { x: 13.5 * TILE, y: 18.5 * TILE },
+      targets,
+      lanterns: lanterns.map(([x, y]) => ({ tx: x, ty: y, ...P(x, y) })),
+      area: [8, 8, 52, 42],
+    },
+    // гірлянди між ліхтариками (над площею)
+    garlands: lanterns.map(([x, y], i) => { const [x2, y2] = lanterns[(i + 1) % lanterns.length]; return [x * TILE + 12, y * TILE - 18, x2 * TILE + 12, y2 * TILE - 18]; }),
+    npcSpawns: [
+      { kind: "person", x: 26 * TILE + 8, y: 38 * TILE + 10, look: NPC_LOOKS.host, name: "Ведуча Соломія", static: true, talk: "host" },
+    ],
+  });
+}
 
 // ======================= ВАГОН ПОТЯГА =======================
 // scene "train:<звідки>:<номер рейсу>" — однаковий для всіх пасажирів одного рейсу.
@@ -830,6 +908,7 @@ export function buildInterior(scene, houseInfo) {
 
 export function buildMap(id) {
   if (id === "amela") return buildAmela();
+  if (id === "carnival") return buildCarnival();
   if (id === "aurora") return buildAurora();
   return buildNorthland();
 }

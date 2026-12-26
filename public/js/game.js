@@ -9,6 +9,7 @@ import { animalSprite } from "./animals.js";
 import { saveProfile, addCoins, invAdd, furnAdd, PET_KINDS, PET_ORDER, petKind } from "./profile.js";
 import { sfx } from "./sfx.js";
 import { TRAIN, TRAIN_DOORS, trainState, trainSprite, departAt } from "./train.js";
+import { bankEarn } from "./bank.js";
 
 const WALK = 56, RUN = 86;
 const RIDE_TIME = 12;
@@ -56,6 +57,7 @@ function lightSprite(c, r, halo) {
 const AVA = { slot: 900, warn: 45, storm: 110, waveAt: 45, waveDur: 7 };
 const MAP_NUM = { amela: 1, aurora: 2, winterfell: 3 };
 function avalancheAt(sec, mapId) {
+  if (!MAP_NUM[mapId]) return null; // на карнавалі гір немає — і лавин теж
   const slot = Math.floor(sec / AVA.slot);
   for (const k of [slot, slot - 1]) {
     if (hash2(k, MAP_NUM[mapId] || 0, 31) >= 0.5) continue;
@@ -66,6 +68,7 @@ function avalancheAt(sec, mapId) {
   return null;
 }
 export function nextAvalanche(sec, mapId) {
+  if (!MAP_NUM[mapId]) return null;
   for (let k = Math.floor(sec / AVA.slot); k < Math.floor(sec / AVA.slot) + 40; k++) {
     if (hash2(k, MAP_NUM[mapId] || 0, 31) >= 0.5) continue;
     const start = k * AVA.slot + 200 + Math.floor(hash2(k, MAP_NUM[mapId] || 0, 47) * 500);
@@ -85,6 +88,46 @@ function remotePetList(look) {
     return PET_ORDER.filter((k) => look[PET_KINDS[k].look]).map((k) => ({ kind: k, name: look[PET_KINDS[k].look] }));
   }
   return look.pet ? [{ kind: petKind(look.petKind), name: look.pet }] : [];
+}
+
+// ---------- зимовий карнавал: щоденні квести ----------
+// новий квест щодня взимку (1 грудня — кінець лютого) за київським часом; нагорода: +100 сніжинок і +25 P/C у банку Planetar
+export const CARNIVAL_REWARD = { coins: 100, pc: 25 };
+const CARN_QUESTS = [
+  { id: "candy", title: "Льодяники для гостей", text: (n) => `Знайдіть і зберіть ${n} льодяників, розкиданих по карнавалу.`, unit: "льодяників", n: (h) => 8 + Math.floor(h * 5) },
+  { id: "lanterns", title: "Вогники свята", text: (n) => `Запаліть усі ${n} паперових ліхтариків довкола площі.`, unit: "ліхтариків", n: () => 6 },
+  { id: "slide", title: "Королі гірки", text: (n) => `Скотіться з крижаної гірки ${n} рази.`, unit: "спусків", n: (h) => 3 + Math.floor(h * 3) },
+  { id: "targets", title: "Влучний стрілок", text: (n) => `Влучте сніжками в ${n} мішеней у тирі (F або Shift+клік, на телефоні — кнопка сніжки).`, unit: "влучань", n: (h) => 5 + Math.floor(h * 4) },
+  { id: "carousel", title: "Веселий круг", text: (n) => `Покатайтеся на каруселі ${n} рази.`, unit: "поїздок", n: (h) => 2 + Math.floor(h * 2) },
+  { id: "dance", title: "Зірка сцени", text: (n) => `Станцюйте на сцені ${n} секунд (емоція «Танець» у колесі Q).`, unit: "секунд", n: (h) => 10 + Math.floor(h * 6) },
+  { id: "gifts", title: "Подарунки ельфів", text: (n) => `Ельфи розгубили ${n} подарунків по всьому карнавалу — знайдіть їх!`, unit: "подарунків", n: () => 5 },
+];
+let KYIV_FMT;
+function kyivDay(ms) {
+  if (KYIV_FMT === undefined) {
+    KYIV_FMT = null;
+    for (const tz of ["Europe/Kyiv", "Europe/Kiev"]) {
+      try { KYIV_FMT = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }); break; } catch { /* стара база часових поясів */ }
+    }
+  }
+  if (KYIV_FMT) { const k = KYIV_FMT.format(new Date(ms)); if (/^\d{4}-\d{2}-\d{2}$/.test(k)) return k; }
+  const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+let CT_CACHE = null;
+export function carnivalToday(ms) {
+  const sec = Math.floor(ms / 1000);
+  if (CT_CACHE && CT_CACHE.sec === sec) return CT_CACHE.v;
+  const v = carnivalTodayCalc(ms);
+  CT_CACHE = { sec, v };
+  return v;
+}
+function carnivalTodayCalc(ms) {
+  const key = kyivDay(ms);
+  const [y, m, d] = key.split("-").map(Number);
+  const dayNum = Math.round(Date.UTC(y, m - 1, d) / 864e5);
+  const winter = m === 12 || m === 1 || m === 2;
+  const def = CARN_QUESTS[((dayNum * 5) % CARN_QUESTS.length + CARN_QUESTS.length) % CARN_QUESTS.length];
+  return { key, dayNum, winter, def, n: def.n(hash2(dayNum, 7, 5)), month: m, day: d };
 }
 
 function emoteState(pl, now) {
@@ -206,7 +249,10 @@ export class Game {
   // ---------- ввод ----------
   bindInput() {
     const typing = (e) => {
-      const t = e.target;
+      // поля всередині Shadow DOM (вікно банку Planetar) — справжня ціль у composedPath
+      const t = (e.composedPath && e.composedPath()[0]) || e.target;
+      if (t && t.closest && t.closest("[data-planetar-bank]")) return true;
+      if (e.target && e.target.hasAttribute && e.target.hasAttribute("data-planetar-bank")) return true;
       return t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
     };
     this._kd = (e) => {
@@ -274,6 +320,7 @@ export class Game {
     this.updatePet(dt);
     this.updateTrain(dt);
     this.updateAvalanche(dt);
+    if (this.map.carnival) this.updateCarnival(dt);
     this.updateWarmth(dt);
     this.updateJobs(dt);
     this.updateRemotes(dt);
@@ -316,6 +363,8 @@ export class Game {
 
   updatePlayer(dt) {
     const p = this.player;
+    // карусель і гірка ведуть персонажа самі (він там «сидить»)
+    if (p.carnRide) { this.updateCarnRide(dt); return; }
     const iv = this.inputVec();
     const has = Math.abs(iv.x) + Math.abs(iv.y) > 0.05;
     if (this.jobs.fishing) {
@@ -337,6 +386,7 @@ export class Game {
       this.updateClimb(dt, has);
       return;
     }
+
     if (p.sleep) {
       this.current = null; p.moving = false;
       const { n, total, need } = this.sleepCount();
@@ -425,6 +475,12 @@ export class Game {
     const objs = this.sceneObjects();
     for (const o of objs) {
       const def = OBJ[o.type];
+      if (o.type === "clantern" && this.map.carnival) {
+        const i = this.map.carnival.lanterns.findIndex((l) => l.tx === o.x && l.ty === o.y);
+        const d = dist(fx, fy, o.px + 8, o.py + 18);
+        if (i >= 0 && d < 22 && !this.carnivalState().lit.includes(i)) consider({ kind: "lantern", i }, d + 1);
+        continue;
+      }
       if (o.type === "xtree" && this.sceneId === "out") {
         const d = dist(fx, fy, o.px + 24, o.py + 34);
         if (d < 30) consider({ kind: "climb", o }, d + 2);
@@ -505,7 +561,11 @@ export class Game {
       case "routemap": return "Подивитися карту залізниці";
       case "train": return `Сісти в потяг до ${this.map.rail.destName} (відправлення через ${Math.max(1, Math.ceil(it.st.left))} с)`;
       case "timetable": return "Розклад потягів";
-      case "talk": return it.npc.talk === "conductor" ? "Попросити чаю в провідниці" : "Поговорити з машиністом";
+      case "talk": return it.npc.talk === "host" ? "Квест дня від ведучої" : it.npc.talk === "conductor" ? "Попросити чаю в провідниці" : "Поговорити з машиністом";
+      case "lantern": return "Запалити ліхтарик";
+      case "carousel": return "Покататися на каруселі";
+      case "ferris": return "Покататися на колесі огляду";
+      case "slide": return "Скотитися з крижаної гірки";
       case "pile": return "Прибрати сніг (тримати E, +3)";
     }
     return it.label || "";
@@ -552,6 +612,10 @@ export class Game {
       case "reindeer": this.feedReindeer(); break;
       case "sit": this.sitOn(it.o); break;
       case "climb": this.climbUp(it.o); break;
+      case "lantern": this.lightLantern(it.i); break;
+      case "carousel": this.startCarnRide("carousel"); break;
+      case "slide": this.startCarnRide("slide"); break;
+      case "ferris": this.cutscene = { type: "view", t: 0, scroll: this.player.x * 2 }; this.ui.toast("Вид з колеса огляду! Esc — назад"); break;
       case "cashier": this.talkTo(this.npcs.get(this.sceneId)?.find((n) => n.talk === "cashier") || { talk: "cashier" }); break;
       case "routemap": this.ui.openRouteMap(); break;
       case "rent": this.startDescent(it.gear); break;
@@ -667,6 +731,235 @@ export class Game {
       const e = f.dir === "up" ? L.top : L.bottom;
       p.x = e.x; p.y = e.y; p.dir = 0;
       this.ui.toast(f.dir === "up" ? "Лижна база: беріть лижі чи санки!" : "Ви біля фінішу траси");
+    }
+  }
+
+  // ---------- зимовий карнавал ----------
+  carnivalToday() { return carnivalToday(worldNow()); }
+  // стан квесту на сьогодні (у профілі; щодня — новий)
+  carnivalState() {
+    const td = this.carnivalToday();
+    let c = this.profile.carnival;
+    if (!c || c.day !== td.key) {
+      c = this.profile.carnival = { day: td.key, q: td.def.id, n: td.n, prog: 0, coins: false, bank: false, lit: [], got: [] };
+      saveProfile(this.profile);
+    }
+    c.lit = c.lit || []; c.got = c.got || [];
+    return Object.assign(c, { def: td.def, winter: td.winter, today: td });
+  }
+  carnivalDone() { const c = this.carnivalState(); return c.prog >= c.n; }
+
+  progressQuest(kind, amt = 1) {
+    const c = this.carnivalState();
+    if (!c.winter || c.q !== kind || c.prog >= c.n) return;
+    const before = Math.floor(c.prog);
+    c.prog = Math.min(c.n, c.prog + amt);
+    saveProfile(this.profile);
+    if (c.prog >= c.n) {
+      sfx("e_star");
+      this.ui.toast(`Квест «${c.def.title}» виконано! Ведуча Соломія чекає біля дошки квестів з нагородою`);
+    } else if (Math.floor(c.prog) !== before && kind !== "dance") this.ui.toast(`${c.def.title}: ${Math.floor(c.prog)}/${c.n}`);
+  }
+
+  // льодяники й подарунки сьогоднішнього дня (однакові місця в усіх гравців)
+  carnivalItems() {
+    const c = this.carnivalState();
+    if (!c.winter || (c.q !== "candy" && c.q !== "gifts")) return [];
+    const key = c.day + c.q;
+    if (this._carnItemsKey !== key) {
+      this._carnItemsKey = key;
+      const m = this.map, [ax, ay, bx, by] = m.carnival.area, out = [];
+      let seed = c.today.dayNum * 7919 + (c.q === "gifts" ? 13 : 7);
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      for (let tries = 0; out.length < c.n && tries < 4000; tries++) {
+        const tx = Math.floor(ax + rnd() * (bx - ax)), ty = Math.floor(ay + rnd() * (by - ay));
+        if (m.solid[ty * m.w + tx]) continue;
+        const x = tx * TILE + 8, y = ty * TILE + 10;
+        if (out.some((o) => dist(o.x, o.y, x, y) < 5 * TILE)) continue;
+        out.push({ i: out.length, x, y, kind: c.q });
+      }
+      this._carnItems = out;
+    }
+    return this._carnItems.filter((it) => !c.got.includes(it.i));
+  }
+
+  lightLantern(i) {
+    const c = this.carnivalState();
+    if (c.lit.includes(i)) return;
+    c.lit.push(i);
+    saveProfile(this.profile);
+    this.applyLanterns();
+    sfx("spark");
+    for (let k = 0; k < 10; k++) { const l = this.map.carnival.lanterns[i]; this.parts.push({ type: "spark", x: l.x + 5, y: l.y - 18, vx: (Math.random() - 0.5) * 50, vy: -Math.random() * 40, t: 0, life: 0.6 }); }
+    this.progressQuest("lanterns");
+  }
+  // світло запалених ліхтариків (бачить лише той, хто запалив)
+  applyLanterns() {
+    const cm = this.map.carnival; if (!cm) return;
+    const lit = this.carnivalState().lit;
+    for (const o of this.map.objects) {
+      if (o.type !== "clantern") continue;
+      const i = cm.lanterns.findIndex((l) => l.tx === o.x && l.ty === o.y);
+      o._lit = lit.includes(i);
+      o.lights = o._lit ? [{ x: o.px + 13, y: o.py - 6, r: 40, c: "255,160,90", flicker: true }] : [];
+    }
+  }
+
+  // карусель і крижана гірка
+  startCarnRide(kind) {
+    const p = this.player;
+    if (p.carnRide || p.mount || p.climb) return;
+    const o = this.map.objects.find((x) => x.type === (kind === "carousel" ? "carousel" : "iceslide"));
+    if (!o) return;
+    p.sit = null;
+    p.carnRide = { kind, o, t: 0, back: { x: p.x, y: p.y } };
+    sfx(kind === "carousel" ? "ride" : "throw");
+    if (kind === "carousel") this.ui.toast("Кружляємо! Карусель зупиниться сама");
+  }
+
+  updateCarnRide(dt) {
+    const p = this.player, R = p.carnRide, o = R.o;
+    R.t += dt;
+    this.current = null; p.vx = p.vy = 0;
+    this.ui.setPrompt(R.kind === "carousel" ? "Карусель кружляє..." : "Ух!");
+    if (R.kind === "carousel") {
+      // їдемо на коникові по колу
+      const a = this.time * 1.4, cx = o.px + 40, cy = o.sy + 60;
+      p.x = cx + Math.cos(a) * 30; p.y = cy + Math.sin(a) * 8 + 2;
+      p.sit = { o: null, back: R.back, face: Math.sin(a) > 0 ? (Math.cos(a) > 0 ? "left" : "left") : "right" };
+      p.dir = Math.sin(a) > 0 ? 1 : 2;
+      if (R.t > 5) { p.sit = null; p.carnRide = null; p.x = R.back.x; p.y = R.back.y; p.dir = 0; this.progressQuest("carousel"); this.ui.toast("Яка весела поїздка!"); }
+      return;
+    }
+    // гірка: вгору драбиною, потім униз крижаним жолобом
+    const base = { x: o.px + 8, y: o.py + 40 }, top = { x: o.px + 12, y: o.sy + 16 };
+    if (R.t < 0.8) {
+      const u = R.t / 0.8;
+      p.sit = null; p.x = lerp(base.x, top.x, u); p.y = lerp(base.y, top.y, u); p.dir = 3; p.moving = true; p.anim += dt * 10; p.frame = Math.floor(p.anim) % 4;
+      return;
+    }
+    const u = Math.min(1, (R.t - 0.8) / 0.9);
+    p.moving = false;
+    p.x = o.px + 22 + u * 34; p.y = o.sy + 18 + u * u * 56;
+    p.sit = { o: null, back: R.back, face: "right" }; p.dir = 2;
+    if (Math.random() < 0.7) this.parts.push({ type: "snow", x: p.x - 4, y: p.y, vx: -20 - Math.random() * 30, vy: -Math.random() * 30, t: 0, life: 0.4 });
+    if (u >= 1) {
+      p.sit = null; p.carnRide = null; p.x = o.px + 60; p.y = o.py + 40; p.dir = 0;
+      for (let k = 0; k < 14; k++) this.parts.push({ type: "snow", x: p.x, y: p.y - 2, vx: (Math.random() - 0.5) * 90, vy: -Math.random() * 60, t: 0, life: 0.6 });
+      sfx("hit", 0.6);
+      this.progressQuest("slide");
+    }
+  }
+
+  updateCarnival(dt) {
+    if (!this._carnInit) {
+      this._carnInit = true;
+      this.applyLanterns();
+      const c = this.carnivalState();
+      setTimeout(() => this.ui.toast(c.winter ? `Квест дня: «${c.def.title}». ${c.def.text(c.n)} Нагорода — у ведучої Соломії біля воріт` : "Карнавал відпочиває до зими: щоденні квести — з 1 грудня до кінця лютого"), 900);
+    }
+    const p = this.player, c = this.carnivalState();
+    if (!c.winter || this.sceneId !== "out") return;
+    // збирання льодяників і подарунків
+    for (const it of this.carnivalItems()) {
+      if (dist(p.x, p.y - 4, it.x, it.y) < 13) {
+        c.got.push(it.i);
+        sfx("coin");
+        for (let k = 0; k < 8; k++) this.parts.push({ type: "spark", x: it.x, y: it.y - 6, vx: (Math.random() - 0.5) * 50, vy: -Math.random() * 50, t: 0, life: 0.5 });
+        this.progressQuest(it.kind);
+      }
+    }
+    // танець на сцені
+    const st = this.map.carnival.stage, es = emoteState(p, this.time);
+    if (c.q === "dance" && es?.e === "dance" && p.x > st[0] && p.x < st[2] && p.y > st[1] && p.y < st[3] + 8) this.progressQuest("dance", dt);
+  }
+
+  // нагорода: сніжинки одразу, P/C — через банк Planetar (якщо не вийшло — можна повторити)
+  async claimCarnival() {
+    const c = this.carnivalState();
+    if (!c.winter || c.prog < c.n) return { ok: false };
+    if (!c.coins) {
+      addCoins(this.profile, CARNIVAL_REWARD.coins, "квест карнавалу: " + c.def.title);
+      c.coins = true; saveProfile(this.profile);
+      this.floats.push({ x: this.player.x, y: this.player.y - 30, t: 0, text: `+${CARNIVAL_REWARD.coins}`, coin: true });
+      sfx("coin");
+    }
+    if (!c.bank) {
+      const r = await bankEarn(CARNIVAL_REWARD.pc, `Snow Stories — квест карнавалу «${c.def.title}»`);
+      if (r.ok) { c.bank = true; saveProfile(this.profile); sfx("e_star"); this.ui.toast(`+${CARNIVAL_REWARD.pc} P/C зараховано на ваш рахунок Planetar!`); }
+      else this.ui.toast(`P/C поки не зараховано: ${r.error || "банк не відповів"}. Спробуйте ще раз у ведучої`);
+      return r;
+    }
+    return { ok: true };
+  }
+
+  // ---------- малювання карнавалу ----------
+  drawCarouselRide(v, o, sx, sy, night, t) {
+    // коники кружляють довкола колони, лампочки на куполі мерехтять
+    const cx = sx + 40, cy = sy + 58, cols = ["#f2f2f2", "#e0793a", "#5a3a24", "#f0c544", "#9dd0ff", "#d25a9c"];
+    const horses = [];
+    for (let i = 0; i < 6; i++) { const a = t * 1.4 + (i * Math.PI * 2) / 6; horses.push({ a, x: cx + Math.cos(a) * 30, y: cy + Math.sin(a) * 8, bob: Math.round(Math.sin(t * 3 + i) * 2), c: cols[i] }); }
+    horses.sort((h1, h2) => h1.y - h2.y);
+    for (const h of horses) {
+      const back = Math.sin(h.a) < 0, x = Math.round(h.x), y = Math.round(h.y) - 10 + h.bob, left = Math.cos(h.a + Math.PI / 2) < 0;
+      v.fillStyle = "#c8a030"; v.fillRect(x, sy + 28, 1, y - sy - 28 + 4);
+      v.globalAlpha = back ? 0.7 : 1;
+      v.fillStyle = "#1b1f2e"; v.fillRect(x - 6, y - 1, 13, 7);
+      v.fillStyle = h.c; v.fillRect(x - 5, y, 11, 5); v.fillRect(left ? x - 7 : x + 4, y - 4, 4, 5);
+      v.fillStyle = "#d63c3c"; v.fillRect(x - 2, y - 1, 4, 2);
+      v.fillStyle = "#1b1f2e"; v.fillRect(x - 4, y + 5, 1, 3); v.fillRect(x + 3, y + 5, 1, 3);
+      v.globalAlpha = 1;
+    }
+    for (let i = 0; i < 9; i++) { const on = (Math.floor(t * 3) + i) % 3 !== 0; v.fillStyle = on ? (i % 2 ? "#ffe08a" : "#ff8ab8") : "#6a5a40"; v.fillRect(sx + 6 + i * 8.4, sy + 30, 2, 2); }
+  }
+
+  drawFerris(v, o, sx, sy, night, t) {
+    const cx = sx + 45, cy = sy + 45, R = 36, rot = t * 0.25;
+    // обід і спиці
+    v.fillStyle = "#5d6370";
+    for (let k = 0; k < 64; k++) { const a = (k / 64) * Math.PI * 2; v.fillRect(Math.round(cx + Math.cos(a) * R), Math.round(cy + Math.sin(a) * R), 2, 2); }
+    for (let k = 0; k < 8; k++) { const a = rot + (k / 8) * Math.PI * 2; for (let r = 4; r < R; r += 2) v.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1); }
+    // вогники на ободі ввечері
+    if (night > 0.2) for (let k = 0; k < 16; k++) { const a = rot + (k / 16) * Math.PI * 2; v.fillStyle = (Math.floor(t * 4) + k) % 2 ? "#ffe08a" : "#ff8ab8"; v.fillRect(Math.round(cx + Math.cos(a) * R), Math.round(cy + Math.sin(a) * R), 2, 2); }
+    v.drawImage(o.sprite, sx, sy);
+    // кабінки висять униз
+    const cabs = ["#d63c3c", "#3d7fd9", "#4caf6a", "#f0c544", "#d25a9c", "#e0793a", "#7b4fcf", "#2f8f87"];
+    for (let k = 0; k < 8; k++) {
+      const a = rot + (k / 8) * Math.PI * 2, x = Math.round(cx + Math.cos(a) * R), y = Math.round(cy + Math.sin(a) * R);
+      v.fillStyle = "#3a3d48"; v.fillRect(x, y, 1, 4);
+      v.fillStyle = "#1b1f2e"; v.fillRect(x - 5, y + 3, 11, 9);
+      v.fillStyle = cabs[k]; v.fillRect(x - 4, y + 4, 9, 7);
+      v.fillStyle = night > 0.3 ? "#ffe08a" : "#bfe3ff"; v.fillRect(x - 3, y + 5, 7, 3);
+    }
+  }
+
+  drawCarnItem(v, it, X, Y) {
+    const x = X(it.x), y = Y(it.y) - 4 - Math.round(Math.abs(Math.sin(this.time * 3 + it.i)) * 3);
+    v.fillStyle = "rgba(40,60,110,0.25)"; v.fillRect(x - 4, Y(it.y), 9, 2);
+    if (it.kind === "candy") {
+      // льодяник-паличка
+      v.fillStyle = "#1b1f2e"; v.fillRect(x - 1, y - 9, 6, 13); v.fillRect(x - 3, y - 10, 8, 4);
+      v.fillStyle = "#f2f2f2"; v.fillRect(x, y - 8, 2, 11); v.fillRect(x - 2, y - 9, 6, 2); v.fillRect(x + 2, y - 8, 2, 2);
+      v.fillStyle = "#d63c3c"; v.fillRect(x, y - 6, 2, 2); v.fillRect(x, y - 2, 2, 2); v.fillRect(x, y + 2, 2, 1); v.fillRect(x - 1, y - 9, 2, 1); v.fillRect(x + 3, y - 8, 1, 2);
+    } else {
+      // подарунок
+      v.fillStyle = "#1b1f2e"; v.fillRect(x - 5, y - 8, 11, 11);
+      v.fillStyle = ["#d63c3c", "#3d7fd9", "#4caf6a", "#d25a9c", "#7b4fcf"][it.i % 5]; v.fillRect(x - 4, y - 7, 9, 9);
+      v.fillStyle = "#f0c544"; v.fillRect(x, y - 7, 1, 9); v.fillRect(x - 4, y - 4, 9, 1); v.fillRect(x - 2, y - 9, 2, 2); v.fillRect(x + 1, y - 9, 2, 2);
+    }
+    if (Math.floor(this.time * 4 + it.i) % 4 === 0) { v.fillStyle = "#ffffff"; v.fillRect(x + 4, y - 11, 1, 1); }
+  }
+
+  drawGarlands(v, X, Y, t) {
+    const cols = ["#ff5a7a", "#ffe08a", "#7ad0ff", "#9dffc8"];
+    for (const [x1, y1, x2, y2] of this.map.garlands) {
+      if (Math.max(x1, x2) < this.camX - 20 || Math.min(x1, x2) > this.camX + this.vw + 20) continue;
+      const len = Math.hypot(x2 - x1, y2 - y1), n = Math.max(6, Math.round(len / 6)), sag = Math.min(26, len * 0.08);
+      for (let k = 0; k <= n; k++) {
+        const u = k / n, x = lerp(x1, x2, u), y = lerp(y1, y2, u) + Math.sin(u * Math.PI) * sag;
+        v.fillStyle = "#2f3a2a"; v.fillRect(X(x), Y(y), 1, 1);
+        if (k % 2 === 0) { const on = (Math.floor(t * 2) + k) % 3 !== 0; v.fillStyle = on ? cols[(k / 2) % 4] : "#4a4a50"; v.fillRect(X(x) - 1, Y(y) + 1, 2, 2); }
+      }
     }
   }
 
@@ -1057,6 +1350,7 @@ export class Game {
 
   talkTo(n) {
     const t = this.time;
+    if (n.talk === "host") { this.ui.openCarnival(this); return; }
     if (n.talk === "cashier") {
       const rail = this.outdoor.rail, st = trainState(worldNow() / 1000, rail.stopX);
       const lines = st.state === "boarding"
@@ -2103,14 +2397,14 @@ export class Game {
       const d = [[0, 1], [-1, 0], [1, 0], [0, -1]][p.dir];
       tx = p.x + d[0] * 80; ty = p.y + d[1] * 80;
     }
-    this.addSnowball(p.x, p.y - 14, tx, ty);
+    this.addSnowball(p.x, p.y - 14, tx, ty, true);
     sfx("throw");
     this.net?.send({ t: "snow", x: p.x, y: p.y - 14, tx, ty });
   }
 
-  addSnowball(x, y, tx, ty) {
+  addSnowball(x, y, tx, ty, mine = false) {
     const d = dist(x, y, tx, ty);
-    this.snowballs.push({ x0: x, y0: y, x1: tx, y1: ty, t: 0, dur: Math.max(0.25, d / 170), h: Math.min(30, d * 0.25) });
+    this.snowballs.push({ x0: x, y0: y, x1: tx, y1: ty, t: 0, dur: Math.max(0.25, d / 170), h: Math.min(30, d * 0.25), mine });
   }
 
   // ---------- частицы ----------
@@ -2124,6 +2418,13 @@ export class Game {
         const hitR = (x, y) => dist(x, y - 10, s.x1, s.y1) < 12;
         for (const r of this.remotes.values()) if (r.sc === this.sceneId && hitR(r.x, r.y)) r.splat = this.time + 1.5;
         if (hitR(this.player.x, this.player.y)) this.player.splat = this.time + 1.5;
+        // мішені тиру на карнавалі
+        if (this.map.carnival && this.sceneId === "out") for (const tg of this.map.carnival.targets) {
+          if ((tg.down || 0) > this.time || Math.abs(tg.x - s.x1) > 11 || Math.abs(tg.y - s.y1) > 18) continue;
+          tg.down = this.time + 2.5;
+          sfx("e_star", 0.6);
+          if (s.mine) this.progressQuest("targets");
+        }
       }
     }
     this.snowballs = this.snowballs.filter((s) => !s.done);
@@ -2153,7 +2454,19 @@ export class Game {
       q.t += dt;
       q.x += q.vx * dt; q.y += q.vy * dt;
       if (q.type === "snow" || q.type === "spark" || q.type === "fire") q.vy += 160 * dt;
+      if (q.type === "fw") { q.vy += 30 * dt; q.vx *= 0.985; }
       if (q.type === "smoke") { q.vx += Math.sin(this.time + q.y * 0.05) * 2 * dt; q.s += dt * 1.5; }
+    }
+    // феєрверки над карнавалом увечері
+    if (this.map.fireworks && this.sceneId === "out" && nightness(gameHour()) > 0.35) {
+      this._fwT = (this._fwT || 0) - dt;
+      if (this._fwT <= 0) {
+        this._fwT = 0.8 + Math.random() * 1.4;
+        const cx = this.camX + 30 + Math.random() * (this.vw - 60), cy = this.camY + 20 + Math.random() * this.vh * 0.32;
+        const col = ["255,90,120", "255,214,90", "120,220,255", "160,255,170", "220,140,255"][Math.floor(Math.random() * 5)];
+        for (let k = 0; k < 34; k++) { const a = (k / 34) * Math.PI * 2, sp = 34 + Math.random() * 26; this.parts.push({ type: "fw", x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, life: 1.2 + Math.random() * 0.5, c: col }); }
+        sfx("spark", 0.25);
+      }
     }
     this.parts = this.parts.filter((q) => q.t < q.life);
     if (this.parts.length > 600) this.parts.splice(0, this.parts.length - 600);
@@ -2589,13 +2902,14 @@ export class Game {
     // хто на ялинці — малюємо поверх неї, і ялинка гойдається
     for (const o of this.visibleObjects(60)) if (o.type === "xtree") o._occ = false;
     const treeY = (pl, self) => { const tr = this.treeOf(pl, self); if (!tr) return null; tr._occ = true; return tr.sortY + 0.2; };
-    const sortY = (pl, self) => { const ty = treeY(pl, self); if (ty != null) return ty; const bed = (self ? pl.sleep : pl.a === "sleep") && this.bedOf(pl, self); return bed ? bed.sortY + 0.1 : null; };
+    const sortY = (pl, self) => { if (self && pl.carnRide) return pl.carnRide.o.sortY + 0.3; const ty = treeY(pl, self); if (ty != null) return ty; const bed = (self ? pl.sleep : pl.a === "sleep") && this.bedOf(pl, self); return bed ? bed.sortY + 0.1 : null; };
     if (!(this.cutscene && this.cutscene.type === "ride") && !p.lift) draw.push({ y: sortY(p, true) ?? p.y + (p.sit ? 8 : 0), pl: p, self: true });
     for (const r of this.remotes.values()) if (r.sc === this.sceneId && r.a !== "lift") draw.push({ y: sortY(r, false) ?? r.y + (r.a === "sit" || r.a === "situp" ? 8 : 0), pl: r });
     for (const n of this.npcs.get(this.sceneId) || []) if (!n.hidden) draw.push({ y: n.y + (n.sit ? 8 : 0), npc: n });
     if (!(this.cutscene && this.cutscene.type === "ride")) for (const pet of this.pets.values()) draw.push({ y: pet.y, pet });
     for (const r of this.remotes.values()) if (r.petSts && r.sc === this.sceneId) for (const pet of r.petSts.values()) draw.push({ y: pet.y, pet });
     for (const pet of this.shelterPets()) draw.push({ y: pet.y, pet });
+    if (map.carnival && this.sceneId === "out") for (const it of this.carnivalItems()) draw.push({ y: it.y, item: it });
     let trainNow = null;
     if (map.rail && this.sceneId === "out") {
       trainNow = trainState(worldNow() / 1000, map.rail.stopX);
@@ -2608,8 +2922,10 @@ export class Game {
       else if (d.pl) this.drawPerson(v, d.pl, X, Y, d.self);
       else if (d.npc) this.drawNpc(v, d.npc, X, Y);
       else if (d.pet) this.drawPet(v, d.pet, X, Y);
+      else if (d.item) this.drawCarnItem(v, d.item, X, Y);
       else if (d.train) { const spr = trainSprite(night > 0.35); v.drawImage(spr, X(d.train.x) - 1, Y(map.rail.y + 26) - spr.height + 1); }
     }
+    if (map.garlands && this.sceneId === "out") this.drawGarlands(v, X, Y, t);
     // сидячих гравців видно навіть крізь те, що стоїть перед ними (напівпрозорий силует)
     v.globalAlpha = 0.5;
     for (const d of draw) if (d.pl && (d.self ? d.pl.sit : d.pl.a === "sit" || d.pl.a === "situp")) this.drawPerson(v, d.pl, X, Y, d.self);
@@ -2651,6 +2967,7 @@ export class Game {
         v.fillStyle = `rgba(40,30,60,${a})`; v.fillRect(nx + 2, ny - 5, 1, 5); v.fillRect(nx + 2, ny - 5, 3, 1); v.fillRect(nx, ny - 1, 3, 2);
         v.fillStyle = `rgba(255,220,120,${a})`; v.fillRect(nx + 1, ny - 1, 1, 1);
       }
+      else if (q.type === "fw") { v.fillStyle = `rgba(${q.c},${a})`; v.fillRect(X(q.x), Y(q.y), 2, 2); if (a > 0.6) { v.fillStyle = `rgba(255,255,255,${a * 0.6})`; v.fillRect(X(q.x), Y(q.y), 1, 1); } }
       else { v.fillStyle = `rgba(255,255,255,${a})`; v.fillRect(X(q.x), Y(q.y), 2, 2); }
     }
 
@@ -2692,6 +3009,18 @@ export class Game {
 
   drawObject(v, o, X, Y, night, t) {
     const sx = X(o.sx), sy = Y(o.sy);
+    if (o.type === "ctarget" && this.map.carnival) {
+      const tg = this.map.carnival.targets.find((g) => Math.abs(g.x - (o.px + 8)) < 2);
+      if (tg && (tg.down || 0) > this.time) {
+        // збита мішень лежить, над нею зірочки
+        v.fillStyle = "#5a3a24"; v.fillRect(sx + 4, sy + 24, 8, 2);
+        v.fillStyle = "#1b1f2e"; v.fillRect(sx, sy + 20, 16, 5);
+        v.fillStyle = "#d63c3c"; v.fillRect(sx + 1, sy + 21, 14, 3); v.fillStyle = "#f2f2f2"; v.fillRect(sx + 5, sy + 21, 6, 3);
+        if (Math.floor(t * 6) % 2) { v.fillStyle = "#f0c544"; v.fillRect(sx + 3, sy + 12, 2, 2); v.fillRect(sx + 11, sy + 10, 2, 2); }
+        return;
+      }
+    }
+    if (o.type === "ferris") return this.drawFerris(v, o, sx, sy, night, t);
     if (o.type === "xtree" && o._occ) {
       // гойдання: що вище, то сильніше відхиляється (стовбур стоїть)
       const spr = o.sprite;
@@ -2704,6 +3033,11 @@ export class Game {
       return;
     }
     v.drawImage(o.sprite, sx, sy);
+    if (o.type === "carousel") this.drawCarouselRide(v, o, sx, sy, night, t);
+    if (o.type === "clantern" && o._lit) {
+      const fl = Math.floor(t * 8) % 2;
+      v.fillStyle = "#b8302f"; v.fillRect(sx + 10, sy + 8, 6, 9); v.fillStyle = fl ? "#ffb060" : "#ff9a3c"; v.fillRect(sx + 11, sy + 9, 4, 7); v.fillStyle = "#fff2a8"; v.fillRect(sx + 12, sy + 11, 2, 3);
+    }
     if (o.type === "building" && night > 0.05 && o._windows) {
       v.fillStyle = `rgba(255,205,110,${Math.min(0.92, night * 1.1)})`;
       for (const [wx, wy, ww, wh] of o._windows) {
@@ -3543,9 +3877,10 @@ export class Game {
       const n = nightness(hour);
       if (n > 0.5) this.text(ctx, "Погляньте — північне сяйво!", W / 2, H * 0.08 + fs * 5, fs * 0.7, "#7affc8");
     } else {
-      this.text(ctx, "Вид з вершини", W / 2, H * 0.08 + fs * 2, fs, "#ffffff");
+      const wheel = !!this.map.carnival;
+      this.text(ctx, wheel ? "Вид з колеса огляду" : "Вид з вершини", W / 2, H * 0.08 + fs * 2, fs, "#ffffff");
       const n = nightness(hour);
-      this.text(ctx, n > 0.5 ? "Північне сяйво над хребтом" : n > 0.1 ? "Захід сонця над хребтом" : "Гірський хребет Аврори", W / 2, H * 0.08 + fs * 3.6, fs * 0.7, "#bfe9ff");
+      this.text(ctx, n > 0.5 ? (wheel ? "Північне сяйво над карнавалом" : "Північне сяйво над хребтом") : n > 0.1 ? "Захід сонця над хребтом" : wheel ? "Далекі гори за карнавалом" : "Гірський хребет Аврори", W / 2, H * 0.08 + fs * 3.6, fs * 0.7, "#bfe9ff");
     }
   }
 }

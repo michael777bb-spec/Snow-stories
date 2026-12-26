@@ -8,6 +8,7 @@ import { Net, fetchRooms } from "./net.js";
 import { buildMap, MAP_INFO } from "./maps.js";
 import { OBJ } from "./world.js";
 import { drawPanorama } from "./panorama.js";
+import { placeBankWidget } from "./bank.js";
 const hh = (x, y, s) => Math.floor(hash2(x, y, s) * 1e6);
 
 const $ = (s) => document.querySelector(s);
@@ -95,7 +96,7 @@ function getMap(id) { return (mapCache[id] ||= buildMap(id)); }
 function thumb(id) {
   const map = getMap(id);
   const W = 256, H = 132;
-  const focus = { amela: [35.5, 24], aurora: [36, 30], winterfell: [40, 24] }[id];
+  const focus = { amela: [35.5, 24], aurora: [36, 30], winterfell: [40, 24], carnival: [24, 20] }[id];
   const cx = Math.round(focus[0] * TILE - W / 2), cy = Math.round(focus[1] * TILE - H / 2);
   const [c, ctx] = makeCanvas(W, H);
   ctx.fillStyle = "#e8eef6"; ctx.fillRect(0, 0, W, H);
@@ -105,7 +106,7 @@ function thumb(id) {
   for (const o of objs) ctx.drawImage(o.sprite, o.sx - cx, o.sy - cy);
   // вечерний свет: окна и фонари
   ctx.globalCompositeOperation = "multiply";
-  ctx.fillStyle = id === "aurora" ? "#8a9ad8" : id === "winterfell" ? "#a6b4e8" : "#ffe2c8";
+  ctx.fillStyle = id === "aurora" ? "#8a9ad8" : id === "winterfell" ? "#a6b4e8" : id === "carnival" ? "#d8b8e8" : "#ffe2c8";
   ctx.fillRect(0, 0, W, H);
   ctx.globalCompositeOperation = "lighter";
   for (const o of objs) for (const l of o.lights || []) {
@@ -122,13 +123,14 @@ const TAGS = {
   amela: ["Ялинка", "Ярмарок", "Ставок"],
   aurora: ["Монорейка", "Ковзанка", "Сяйво"],
   winterfell: ["Олені", "Риболовля", "Сяйво"],
+  carnival: ["Квести щодня", "Карусель", "P/C"],
 };
 function renderMaps() {
   const box = $("#maps");
   box.innerHTML = "";
   const max = rooms?.max || MAX_PLAYERS;
   let total = 0;
-  for (const id of ["amela", "aurora", "winterfell"]) {
+  for (const id of ["amela", "aurora", "winterfell", "carnival"]) {
     const info = MAP_INFO[id];
     const n = rooms?.rooms?.[id];
     if (n) total += n;
@@ -222,6 +224,7 @@ async function play(mapId, opts = {}) {
   ui.attach(game);
   ui.onExit = exitToMenu;
   ui.onTravel = travel;
+  setTimeout(placeBankWidget, 50);
   // приїхали потягом — з'являємось на пероні
   const rail = game.outdoor.rail;
   if (opts.arrive && rail) {
@@ -285,6 +288,7 @@ async function travel(mapId) {
 }
 
 function exitToMenu() {
+  setTimeout(placeBankWidget, 50);
   game?.destroy();
   game = null;
   net?.close();

@@ -838,3 +838,20 @@ body.building .joy-zone, body.building .joy { display: none !important; }
 .shelter-pic { width: 54px; height: 40px; object-fit: contain; flex-shrink: 0; image-rendering: pixelated; }
 .shelter-txt { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .shelter-txt span { opacity: 0.75; font-size: 0.85em; }
+/* квест дня на карнавалі */
+.carn-date { font-size: 9px; color: #ff8ab8; margin-bottom: 6px; letter-spacing: .04em; }
+.carn-card { padding: 10px 12px; background: rgba(7,11,34,.5); border: 3px solid var(--edge); margin-bottom: 10px; line-height: 1.6; }
+.carn-title { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--gold); margin-bottom: 4px; }
+.carn-title img.pi { width: 20px; height: 20px; }
+.carn-bar { position: relative; height: 18px; background: #0b1230; border: 2px solid #3c56a8; margin: 8px 0; }
+.carn-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(#ff9ac0, #d25a9c); }
+.carn-bar span { position: relative; display: block; text-align: center; font-size: 8px; line-height: 14px; color: #fff; text-shadow: 0 1px 0 #000; }
+.carn-reward { display: flex; flex-wrap: wrap; gap: 8px; font-size: 9px; }
+.carn-reward .rw { display: flex; align-items: center; gap: 6px; padding: 5px 9px; background: rgba(240,197,68,.15); border: 2px solid #c8a030; }
+.carn-reward .rw img.pi { width: 16px; height: 16px; }
+.carn-reward .rw b { font-weight: normal; color: #ffe9a0; }
+.carn-reward .rpc { background: rgba(255,140,40,.15); border-color: #ff8a2a; }
+.carn-reward .rpc b { color: #ffd8a8; }
+.carn-reward .rpc em { font-style: normal; font-size: 7px; opacity: .75; }
+.carn-reward .pcoin { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-style: normal; font-size: 8px; color: #4a1b02; background: radial-gradient(circle at 32% 24%, #fff6c4, #ffd54f 30%, #ffab00 60%, #c85a00); }
+.carn-btns { margin-bottom: 8px; }

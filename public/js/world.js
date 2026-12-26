@@ -1494,6 +1494,126 @@ function lanternPostSprite() {
   return outlineCanvas(c);
 }
 
+// ---------- зимовий карнавал ----------
+// карусель: основа й смугастий купол (коники й лампочки малюються наживо в game.js)
+function carouselSprite() {
+  const [c, ctx] = makeCanvas(80, 74);
+  const p = P(ctx);
+  // платформа
+  for (let y = 0; y < 14; y++) { const w = Math.round(38 * Math.sqrt(1 - ((y - 7) / 7.5) ** 2)); p(40 - w, 56 + y, w * 2, 1, y < 3 ? "#f0c544" : y < 10 ? "#a33a2f" : "#6e2a20"); }
+  p(4, 62, 72, 1, "#ffe08a");
+  // центральна колона
+  p(37, 20, 6, 40, "#f0c544"); p(38, 20, 2, 40, "#fff2a8");
+  // купол: червоно-білі смуги
+  for (let y = 0; y < 22; y++) {
+    const w = Math.round(4 + y * 1.75);
+    for (let x = -w; x < w; x++) p(40 + x, 4 + y, 1, 1, (Math.floor((x + 80) / 6) + Math.floor(y / 30)) % 2 ? "#f2f2f2" : "#d63c3c");
+  }
+  // фестони
+  for (let i = 0; i < 9; i++) { const x = 3 + i * 8.4; p(Math.round(x), 26, 8, 3, i % 2 ? "#d63c3c" : "#f0c544"); p(Math.round(x) + 2, 29, 4, 1, i % 2 ? "#a33a2f" : "#c8a030"); }
+  p(39, 0, 2, 5, "#5a5f6a"); p(41, 0, 6, 3, "#3d7fd9");
+  return outlineCanvas(c);
+}
+// колесо огляду: опори й вісь (саме колесо з кабінками крутиться в game.js)
+function ferrisSprite() {
+  const [c, ctx] = makeCanvas(90, 120);
+  const p = P(ctx);
+  const leg = (x0, x1) => { for (let y = 0; y < 72; y++) { const x = Math.round(x0 + (x1 - x0) * (y / 72)); p(x, 44 + y, 3, 1, "#3a3d48"); p(x, 44 + y, 1, 1, "#5d6370"); } };
+  leg(44, 18); leg(44, 68); leg(43, 28); leg(45, 58);
+  p(12, 114, 66, 6, "#5a3a24"); p(12, 114, 66, 1, "#8a5a3b");
+  p(40, 40, 10, 10, "#5d6370"); p(42, 42, 6, 6, "#f0c544");
+  return outlineCanvas(c);
+}
+// крижана гірка: снігова вежа з драбиною й крижаний жолоб
+function iceSlideSprite() {
+  const [c, ctx] = makeCanvas(56, 76);
+  const p = P(ctx);
+  // вежа
+  p(2, 14, 20, 60, "#dfe8f4"); p(2, 14, 20, 3, "#ffffff"); p(18, 14, 4, 60, "#c8d6ea");
+  for (let y = 20; y < 72; y += 6) p(2, y, 20, 1, "#c8d6ea");
+  // драбина
+  p(4, 18, 2, 56, "#8a5a3b"); p(12, 18, 2, 56, "#8a5a3b"); for (let y = 22; y < 74; y += 5) p(4, y, 10, 2, "#a87446");
+  // майданчик і прапорці
+  p(0, 10, 26, 5, "#a87446"); p(0, 10, 26, 1, "#c9a27a");
+  p(2, 0, 1, 10, "#5a5f6a"); p(3, 0, 6, 4, "#d63c3c"); p(22, 2, 1, 8, "#5a5f6a"); p(23, 2, 5, 3, "#3d7fd9");
+  // жолоб — дугою донизу праворуч
+  for (let i = 0; i < 60; i++) {
+    const u = i / 59, x = Math.round(20 + u * 34), y = Math.round(14 + (u * u) * 56);
+    p(x - 1, y, 4, 4, "#7ac8ff"); p(x, y, 2, 1, "#dff4ff"); p(x - 1, y + 3, 4, 1, "#4a8cc0");
+  }
+  return outlineCanvas(c);
+}
+function stageFloorSprite() {
+  const [c, ctx] = makeCanvas(112, 48);
+  const p = P(ctx);
+  p(0, 0, 112, 44, "#8a5a3b");
+  for (let y = 0; y < 44; y += 6) p(0, y, 112, 1, "#6e4429");
+  for (let x = 0; x < 112; x += 22) p(x, 0, 1, 44, "#6e4429");
+  p(0, 40, 112, 8, "#5a3a24"); p(0, 40, 112, 1, "#c9a27a");
+  for (let x = 6; x < 112; x += 12) p(x, 43, 4, 3, "#ffe08a");
+  return c;
+}
+function stageBackSprite() {
+  const [c, ctx] = makeCanvas(112, 64);
+  const p = P(ctx);
+  p(4, 10, 104, 54, "#1f2a5a");
+  for (let i = 0; i < 18; i++) p(10 + ((i * 37) % 92), 16 + ((i * 23) % 40), 2, 2, i % 3 ? "#f0c544" : "#ffffff");
+  // куліси
+  for (let x = 0; x < 22; x += 4) { p(x, 8, 4, 56, x % 8 ? "#b8302f" : "#d63c3c"); p(108 - x - 4, 8, 4, 56, x % 8 ? "#b8302f" : "#d63c3c"); }
+  // арка з лампочками
+  p(0, 0, 112, 10, "#a33a2f"); p(0, 0, 112, 2, "#f0c544");
+  for (let x = 4; x < 112; x += 8) p(x, 4, 3, 3, (x / 8) % 2 ? "#ffe08a" : "#ff8ab8");
+  return outlineCanvas(c);
+}
+function carnGateSprite() {
+  const [c, ctx] = makeCanvas(96, 70);
+  const p = P(ctx);
+  const post = (x) => { for (let y = 12; y < 70; y++) p(x, y, 8, 1, Math.floor(y / 5) % 2 ? "#f2f2f2" : "#d63c3c"); p(x - 1, 8, 10, 5, "#f0c544"); };
+  post(2); post(86);
+  p(0, 0, 96, 12, "#2c4a9a"); p(0, 0, 96, 2, "#7ab0ff"); p(0, 10, 96, 2, "#1f3570");
+  for (let x = 4; x < 92; x += 7) p(x, 5, 3, 3, (x / 7) % 3 === 0 ? "#ff8ab8" : (x / 7) % 3 === 1 ? "#ffe08a" : "#9dffc8");
+  for (let i = 0; i < 12; i++) { const x = 8 + i * 7; p(x, 12, 5, 3, ["#d63c3c", "#f0c544", "#4caf6a", "#3d7fd9"][i % 4]); p(x + 1, 15, 3, 2, ["#d63c3c", "#f0c544", "#4caf6a", "#3d7fd9"][i % 4]); p(x + 2, 17, 1, 1, ["#d63c3c", "#f0c544", "#4caf6a", "#3d7fd9"][i % 4]); }
+  return outlineCanvas(c);
+}
+function questBoardSprite() {
+  const [c, ctx] = makeCanvas(32, 40);
+  const p = P(ctx);
+  p(4, 24, 2, 16, "#5a3a24"); p(26, 24, 2, 16, "#5a3a24");
+  p(0, 6, 32, 22, "#8a5a3b"); p(2, 8, 28, 18, "#c9a27a");
+  p(-0, 2, 32, 5, "#a33a2f"); p(0, 2, 32, 1, "#ffffff");
+  p(4, 10, 8, 7, "#f2ead8"); p(14, 9, 7, 9, "#fff8e8"); p(22, 11, 6, 6, "#f2ead8"); p(6, 19, 9, 5, "#fff8e8");
+  for (const [x, y] of [[5, 12], [15, 11], [23, 13], [7, 21]]) p(x, y, 5, 1, "#8a8f99");
+  p(14, 0, 4, 4, "#f0c544"); p(15, 1, 2, 2, "#fff2a8");
+  return outlineCanvas(c);
+}
+function targetSprite() {
+  const [c, ctx] = makeCanvas(16, 28);
+  const p = P(ctx);
+  p(7, 14, 2, 14, "#5a3a24"); p(4, 26, 8, 2, "#5a3a24");
+  for (let y = 0; y < 14; y++) for (let x = 0; x < 14; x++) {
+    const d = Math.hypot(x - 6.5, y - 6.5);
+    if (d < 7) p(1 + x, 1 + y, 1, 1, d < 2 ? "#d63c3c" : d < 4 ? "#f2f2f2" : d < 5.6 ? "#d63c3c" : "#f2f2f2");
+  }
+  return outlineCanvas(c);
+}
+// паперовий ліхтарик на стовпчику: незапалений (запалює гравець, малюється в game.js)
+function carnLanternSprite() {
+  const [c, ctx] = makeCanvas(16, 36);
+  const p = P(ctx);
+  p(7, 6, 2, 30, "#3a3d48"); p(4, 33, 8, 3, "#3a3d48"); p(7, 4, 6, 2, "#3a3d48");
+  p(10, 8, 6, 9, "#8a92a8"); p(10, 8, 6, 1, "#5a5f6a"); p(10, 16, 6, 1, "#5a5f6a"); p(11, 10, 1, 5, "#a8b0c4");
+  return outlineCanvas(c);
+}
+function tirSprite() {
+  const [c, ctx] = makeCanvas(96, 30);
+  const p = P(ctx);
+  p(0, 10, 96, 20, "#8a5a3b"); p(0, 10, 96, 3, "#c9a27a");
+  for (let x = 0; x < 96; x += 12) p(x, 13, 6, 17, "#d63c3c");
+  p(0, 0, 4, 30, "#5a3a24"); p(92, 0, 4, 30, "#5a3a24");
+  for (let i = 0; i < 5; i++) { p(12 + i * 16, 4, 8, 6, "#f2f2f2"); p(13 + i * 16, 5, 6, 4, "#3d7fd9"); }
+  return outlineCanvas(c);
+}
+
 // ---------- вагон потяга ----------
 // крісло вагона збоку: face "left" — спинка праворуч (сидять обличчям ліворуч, за ходом руху)
 function trainSeatSprite(face, driver) {
@@ -1627,6 +1747,16 @@ export const OBJ = {
   lanternpost: { fp: [1, 1], spr: () => cached("lanternpost", lanternPostSprite), light: (o) => [{ x: o.px + 11, y: o.py - 10, r: 46, c: "255,200,110", night: true }] },
   railh: { fp: [1, 1], spr: () => cached("railh", () => railSprite(false)) },
   railv: { fp: [1, 1], spr: () => cached("railv", () => railSprite(true)) },
+  carousel: { fp: [5, 3], spr: () => cached("carousel", carouselSprite), light: (o) => [{ x: o.px + 40, y: o.py + 8, r: 60, c: "255,214,140", night: true }] },
+  ferris: { fp: [5, 2], spr: () => cached("ferris", ferrisSprite), light: (o) => [{ x: o.px + 40, y: o.py - 40, r: 70, c: "255,180,220", night: true }] },
+  iceslide: { fp: [3, 2], spr: () => cached("iceslide", iceSlideSprite) },
+  stagefloor: { fp: [7, 3], flat: true, nosolid: true, spr: () => cached("stagefloor", stageFloorSprite) },
+  stageback: { fp: [7, 1], spr: () => cached("stageback", stageBackSprite), light: (o) => [{ x: o.px + 56, y: o.py + 30, r: 80, c: "255,200,150", night: true }] },
+  carngate: { fp: [6, 1], nosolid: true, spr: () => cached("carngate", carnGateSprite), light: (o) => [{ x: o.px + 48, y: o.py - 30, r: 60, c: "255,190,220", night: true }] },
+  questboard: { fp: [2, 1], spr: () => cached("questboard", questBoardSprite) },
+  ctarget: { fp: [1, 1], spr: () => cached("ctarget", targetSprite) },
+  clantern: { fp: [1, 1], spr: () => cached("clantern", carnLanternSprite) },
+  tir: { fp: [6, 1], spr: () => cached("tir", tirSprite) },
   tseat: { fp: [1, 1], sit: true, spr: (o) => cached("tseat" + o.face + (o.v || 0), () => trainSeatSprite(o.face, !!o.v)) },
   ttable: { fp: [1, 2], spr: () => cached("ttable", trainTableSprite) },
   tpanel: { fp: [1, 1], spr: (o) => cached("tpanel" + (o.v || 0), () => trainPanelSprite(o.v || 0)) },

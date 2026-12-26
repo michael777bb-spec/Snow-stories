@@ -4,7 +4,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 
-const ROOMS = ["amela", "aurora", "winterfell"];
+const ROOMS = ["amela", "aurora", "winterfell", "carnival"];
 const MAX_PLAYERS = 10;
 const DAY_MS = 16 * 60 * 1000; // ігрова доба = 16 хвилин (як у клієнта)
 const WAKE_HOUR = 7; // після пропуску ночі настає 07:00

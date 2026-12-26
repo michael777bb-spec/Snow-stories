@@ -7,6 +7,7 @@ import { saveProfile, addCoins, invAdd, furnAdd, cloud, formatCode, parseCode, f
 import { ico, iconUrl, iconCanvas } from "./icons.js";
 import { drawPanorama } from "./panorama.js";
 import { sfx, isMuted, setMuted } from "./sfx.js";
+import { bank, bankUser } from "./bank.js";
 const hh = (x, y, s) => Math.floor(hash2(x, y, s) * 1e6);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -628,6 +629,10 @@ export class UI {
     if (g.jobs.rinkNext >= 0) st.push(["star", "Ковзанка " + Math.min(4, g.jobs.rinkCount) + "/4"]);
     if (g.jobs.fishing) st.push(["snowball", "Риболовля..."]);
     if (g.map.forest && g.hike) st.push(["map", `Похід: ${g.hike.seen.size}/${g.map.pois.length}`]);
+    if (g.map.carnival && g.sceneId === "out") {
+      const c = g.carnivalState();
+      if (c.winter) st.push(["star", c.prog < c.n ? `Квест: ${c.def.title} ${Math.floor(c.prog)}/${c.n}` : c.coins && c.bank ? "Квест дня виконано!" : "Квест виконано — нагорода в ведучої"]);
+    }
     if (g.myHouse) st.push(["house", "Ваш будинок №" + g.myHouse.slice(1)]);
     const mh = g.mateHouse();
     if (mh && mh !== g.myHouse) st.push(["house", "Ваш дім №" + mh.slice(1) + " (сусід)"]);
@@ -797,6 +802,7 @@ export class UI {
           <p>${ico("house")} <b>Будинки:</b> підійдіть до вільного будинку й натисніть E. Усередині — «Облаштувати». Коли ви виходите з гри, будинок звільняється, а ваша обстановка переїде в наступний.</p>
           <p>${ico("moon")} <b>Сон:</b> увечері, із заходом сонця (з 16:30), або вночі ляжте в ліжко (своє чи в гостях, E). Якщо спить більшість гравців карти, ніч минає і для всіх настає ранок 07:00.</p>
           <p>${ico("map")} <b>Потяг:</b> на вокзалі Amela й Northland потяг приходить кожні 2 хвилини й стоїть хвилину. Зайдіть у вагон (E біля дверей), сядьте в крісло, попросіть чаю в провідниці — за ~2,5 хв ви на іншій карті. Розклад — біля дверей вокзалу.</p>
+          <p>${ico("star")} <b>Зимовий карнавал:</b> окрема карта з каруселлю, колесом огляду, крижаною гіркою, тиром, сценою й феєрверками ввечері. Щодня взимку (1 грудня — кінець лютого, новий день — опівночі за Києвом) ведуча Соломія біля воріт дає квест дня: зібрати льодяники, запалити ліхтарики, скотитися з гірки, влучити в мішені, покататися на каруселі, станцювати на сцені чи знайти подарунки ельфів. Нагорода — +100 ❄ і +25 P/C у банку Planetar (вхід — кнопка «Увійти в банк Planetar» праворуч угорі).</p>
           <p>${ico("snowball")} <b>Лавина:</b> іноді лунає сирена й штормове попередження — за 45 с починається сильний буран, а посеред нього з гір сходить лавина. Сховайтеся в будь-якому приміщенні (кафе, крамниця, вокзал, будинок, вагон). Кого лавина застане надворі — засипле снігом, рятувальники відкопають і відведуть в укриття (−10 ❄).</p>
           <p>${ico("paw")} <b>Улюбленці:</b> хаскі — у розпліднику Northland, лисиця — у парку «Зоряний» в Aurora (уміє «мишкувати»: пірнає носом у сніг), вівчарка — у парку на заході Amela (уміє «охороняти»: оббігає вас колом). Можна мати до трьох улюбленців — по одному кожного виду (двох однакових не можна). У притулку Northland оберіть, хто чекає там, а хто йде з вами. У меню гри улюбленця можна відпустити на волю.</p>
           <p>${ico("sitdown")} <b>Сісти:</b> емоція «Сісти» в колесі (Q) — персонаж сідає просто на землю обличчям туди, куди дивиться. Встати — E або рух.</p>
@@ -1055,6 +1061,47 @@ export class UI {
       b.appendChild(list);
     };
     this.openModal("Притулок для улюбленців", render, { icon: "paw", cls: "small-modal" });
+  }
+
+  // квест дня на зимовому карнавалі: опис, прогрес, нагорода (+сніжинки, +P/C у банку Planetar)
+  openCarnival(g) {
+    const MONTHS = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
+    this.openModal("Квест дня", (b) => {
+      const c = g.carnivalState();
+      b.innerHTML = "";
+      if (!c.winter) {
+        b.appendChild(el("div", "carn-card", `<p><b>Карнавал відпочиває до зими.</b></p><p>Щоденні квести — з 1 грудня до кінця лютого: щодня новий, за кожен +100 сніжинок і +25 P/C у банку Planetar.</p>`));
+        return;
+      }
+      const done = c.prog >= c.n, pct = Math.round((Math.min(c.prog, c.n) / c.n) * 100);
+      b.appendChild(el("div", "carn-date", `${c.today.day} ${MONTHS[c.today.month - 1]} · зимовий карнавал`));
+      const card = el("div", "carn-card");
+      card.innerHTML = `<div class="carn-title">${ico("star")}<b>${escapeHtml(c.def.title)}</b></div>
+        <p>${escapeHtml(c.def.text(c.n))}</p>
+        <div class="carn-bar"><i style="width:${pct}%"></i><span>${Math.floor(c.prog)} / ${c.n} ${escapeHtml(c.def.unit)}</span></div>
+        <div class="carn-reward"><div class="rw">${ico("coin")}<b>+100 сніжинок</b></div><div class="rw rpc"><i class="pcoin">P</i><b>+25 P/C</b><em>банк Planetar</em></div></div>`;
+      b.appendChild(card);
+      const row = el("div", "row-btns carn-btns");
+      const user = bankUser();
+      if (done && (!c.coins || !c.bank)) {
+        const claim = el("button", "btn green", !c.coins ? "Отримати нагороду" : "Отримати 25 P/C");
+        claim.onclick = async () => { claim.disabled = true; await g.claimCarnival(); if (this.modal) this.modal.refresh(); };
+        row.appendChild(claim);
+      } else if (done) {
+        row.appendChild(el("div", "hint", "Нагороду отримано! Новий квест — завтра, щойно настане північ за Києвом."));
+      } else {
+        const ok = el("button", "btn", "Уже виконую!");
+        ok.onclick = () => this.closeModal();
+        row.appendChild(ok);
+      }
+      if (bank() && !user) {
+        const lg = el("button", "btn small", "Увійти в банк Planetar");
+        lg.onclick = () => { this.closeModal(); bank().requireLogin().then(() => this.openCarnival(g)); };
+        row.appendChild(lg);
+      }
+      b.appendChild(row);
+      b.appendChild(el("div", "hint", user ? `Банк Planetar: ${escapeHtml(user.username)} · ${user.balance} P/C` : bank() ? "P/C нараховуються на ваш акаунт Planetar — увійдіть, щоб отримати їх (сніжинки дістанутся й без входу)." : "Банк Planetar зараз недоступний — сніжинки отримаєте, а P/C можна буде забрати пізніше."));
+    }, { icon: "star", cls: "small-modal" });
   }
 
   // хтось стукає у ваш будинок
