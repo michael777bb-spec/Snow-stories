@@ -678,11 +678,16 @@ export const FURN = {
   crystal: { name: "Гірський кришталь", price: 35, w: 1, h: 1, v: 1, light: true, souv: "ski" },
   minisled: { name: "Санчата-сувенір", price: 18, w: 1, h: 1, v: 1, souv: "ski" },
   snowboard: { name: "Сноуборд-стійка", price: 38, w: 1, h: 1, v: 2, souv: "ski" },
+  carnmask: { name: "Карнавальна маска", price: 22, w: 1, h: 1, v: 2, flat: true, wall: true, souv: "carnival" },
+  musicbox: { name: "Скринька-карусель", price: 40, w: 1, h: 1, v: 1, souv: "carnival" },
+  ferrismodel: { name: "Колесо огляду (модель)", price: 45, w: 1, h: 1, v: 1, light: true, souv: "carnival" },
+  carnbear: { name: "Ведмедик із тиру", price: 26, w: 1, h: 1, v: 2, souv: "carnival" },
+  carnlamp: { name: "Паперовий ліхтарик", price: 15, w: 1, h: 1, v: 2, light: true, souv: "carnival" },
 };
 // категорії меблів у крамниці
 export const FURN_CATS = [["living", "Вітальня"], ["bedroom", "Спальня"], ["kitchen", "Кухня"], ["bath", "Ванна"], ["decor", "Декор"]];
 // назви наборів сувенірів
-export const SOUV_SETS = { amela: "Сувеніри Amela", winterfell: "Сувеніри Northland", aurora: "Сувеніри Aurora", ski: "Сувеніри лижної траси" };
+export const SOUV_SETS = { amela: "Сувеніри Amela", winterfell: "Сувеніри Northland", aurora: "Сувеніри Aurora", ski: "Сувеніри лижної траси", carnival: "Сувеніри зимового карнавалу" };
 // поворот меблів r: 0 — до нас (вниз), 1 — ліворуч, 2 — від нас (вгору), 3 — праворуч
 export const ROT_FACE = ["down", "left", "up", "right"];
 // старі стільці зберігали напрям у v (колір + 2 × напрям)
@@ -954,6 +959,37 @@ function furnSprite(id, v = 0, face = null) {
     case "crystal":
       p(6, o - 3, 4, 14, "#9fe0ff"); p(3, o + 1, 4, 10, "#7ac8ff"); p(10, o + 2, 3, 9, "#bfeaff"); p(7, o - 3, 1, 12, "#ffffff"); p(2, o + 11, 12, 3, "#6a6f7a");
       break;
+    case "carnmask": {
+      const mc = v ? "#3d7fd9" : "#d63c3c";
+      p(2, o + 4, 12, 7, mc); p(1, o + 5, 14, 4, mc); p(3, o + 4, 10, 1, shade(mc, 0.3));
+      p(4, o + 6, 3, 2, "#1b1f2e"); p(9, o + 6, 3, 2, "#1b1f2e"); p(7, o + 8, 2, 2, shade(mc, -0.25));
+      p(2, o + 2, 2, 3, "#f0c544"); p(12, o + 2, 2, 3, "#f0c544"); p(13, o - 2, 1, 5, "#ff8ab8"); p(14, o - 3, 1, 3, "#9dffc8");
+      break;
+    }
+    case "musicbox":
+      p(2, o + 9, 12, 5, "#8a5a3b"); p(2, o + 9, 12, 1, "#c9a27a"); p(7, o, 2, 10, "#f0c544");
+      for (let x = 0; x < 12; x++) p(2 + x, o - 2 + Math.abs(x - 6) / 2, 1, 3, x % 4 < 2 ? "#d63c3c" : "#f2f2f2");
+      p(3, o + 5, 3, 3, "#f2f2f2"); p(10, o + 6, 3, 3, "#e0793a"); p(4, o + 4, 1, 4, "#c8a030"); p(11, o + 5, 1, 4, "#c8a030");
+      break;
+    case "ferrismodel":
+      p(3, o + 12, 10, 2, "#5a3a24");
+      for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; p(Math.round(8 + Math.cos(a) * 5), Math.round(o + 4 + Math.sin(a) * 5), 1, 1, "#d8dde6"); }
+      p(5, o + 6, 1, 7, "#9aa3b2"); p(10, o + 6, 1, 7, "#9aa3b2"); p(7, o + 3, 2, 2, "#f0c544");
+      for (const [x, y, cc] of [[8, -2, "#d63c3c"], [13, 4, "#3d7fd9"], [8, 9, "#4caf6a"], [2, 4, "#f0c544"]]) p(x - 1, o + y, 2, 2, cc);
+      break;
+    case "carnbear": {
+      const bc = v ? "#e8d6b8" : "#a8743e";
+      p(4, o + 4, 8, 9, bc); p(5, o - 1, 6, 6, bc); p(4, o - 2, 2, 2, bc); p(10, o - 2, 2, 2, bc);
+      p(6, o + 1, 1, 1, "#1b1f2e"); p(9, o + 1, 1, 1, "#1b1f2e"); p(7, o + 2, 2, 2, shade(bc, -0.3)); p(5, o + 5, 6, 2, "#d63c3c"); p(7, o + 5, 2, 3, "#f0c544");
+      p(3, o + 11, 3, 3, bc); p(10, o + 11, 3, 3, bc);
+      break;
+    }
+    case "carnlamp": {
+      const lc = v ? "#ff8ab8" : "#ff9a3c";
+      p(7, o - 6, 2, 3, "#3a3d48"); p(3, o - 3, 10, 13, lc); p(4, o - 2, 8, 11, shade(lc, 0.25)); p(3, o, 10, 1, shade(lc, -0.2)); p(3, o + 5, 10, 1, shade(lc, -0.2));
+      p(5, o - 1, 2, 4, "#fff2c8"); p(5, o + 10, 6, 2, "#3a3d48"); p(7, o + 12, 2, 2, lc);
+      break;
+    }
     case "minisled":
       p(2, o + 4, 12, 4, "#d63c3c"); p(2, o + 4, 12, 1, "#ff7a6a"); p(1, o + 9, 14, 1, "#8a8f99"); p(0, o + 7, 2, 2, "#8a8f99"); p(3, o + 8, 1, 1, "#8a8f99"); p(12, o + 8, 1, 1, "#8a8f99");
       p(4, o + 11, 8, 2, "#f2ead8");
@@ -1199,7 +1235,7 @@ const SIDE_VIEWS = {
     for (let y = o - 6; y < o + 10; y += 5) p(L ? 3 : 12, y, 1, 3, "#bfe3ff");
   }],
 };
-const SYMMETRIC = new Set(["plant", "lamp", "xtree", "gifts", "globe", "candle", "crystal", "rug", "aurorajar", "gingerhouse", "pouf", "roundtable", "flowers", "woodbasket", "coatrack"]);
+const SYMMETRIC = new Set(["musicbox", "ferrismodel", "carnlamp", "plant", "lamp", "xtree", "gifts", "globe", "candle", "crystal", "rug", "aurorajar", "gingerhouse", "pouf", "roundtable", "flowers", "woodbasket", "coatrack"]);
 function furnRotSprite(id, v, r) {
   const f = FURN[id];
   if (id === "chair" && r == null) return furnSprite(id, v % 2, chairFace(v));
@@ -1514,55 +1550,128 @@ function carouselSprite() {
   p(39, 0, 2, 5, "#5a5f6a"); p(41, 0, 6, 3, "#3d7fd9");
   return outlineCanvas(c);
 }
-// колесо огляду: опори й вісь (саме колесо з кабінками крутиться в game.js)
+// колесо огляду (велике, R = 80): передні опори, вісь і посадковий майданчик; обід, спиці й кабінки крутяться в game.js
+export const FERRIS = { w: 192, h: 212, hx: 96, hy: 96, R: 80, n: 8, period: 40 };
 function ferrisSprite() {
-  const [c, ctx] = makeCanvas(90, 120);
+  const { w, h, hx, hy } = FERRIS;
+  const [c, ctx] = makeCanvas(w, h);
   const p = P(ctx);
-  const leg = (x0, x1) => { for (let y = 0; y < 72; y++) { const x = Math.round(x0 + (x1 - x0) * (y / 72)); p(x, 44 + y, 3, 1, "#3a3d48"); p(x, 44 + y, 1, 1, "#5d6370"); } };
-  leg(44, 18); leg(44, 68); leg(43, 28); leg(45, 58);
-  p(12, 114, 66, 6, "#5a3a24"); p(12, 114, 66, 1, "#8a5a3b");
-  p(40, 40, 10, 10, "#5d6370"); p(42, 42, 6, 6, "#f0c544");
+  // посадковий майданчик з поручнями й сходинками
+  p(58, h - 22, 76, 18, "#8a5a3b"); p(58, h - 22, 76, 2, "#c9a27a"); for (let x = 60; x < 134; x += 8) p(x, h - 20, 1, 16, "#6e4429");
+  p(58, h - 5, 76, 5, "#5a3a24");
+  for (let i = 0; i < 3; i++) p(64 + i * 4, h - 4 + 0, 64 - i * 8, 1, "#a87446");
+  p(56, h - 34, 2, 14, "#c8a030"); p(134, h - 34, 2, 14, "#c8a030"); p(56, h - 34, 22, 2, "#f0c544"); p(114, h - 34, 22, 2, "#f0c544");
+  // дві пари опор: А-подібна рама від осі до землі
+  const leg = (x0, x1, col, hi) => {
+    for (let y = hy; y < h - 4; y++) {
+      const u = (y - hy) / (h - 4 - hy), x = Math.round(x0 + (x1 - x0) * u);
+      p(x - 2, y, 5, 1, col); p(x - 1, y, 1, 1, hi);
+      if ((y - hy) % 18 === 0 && y > hy + 6) p(Math.min(x, Math.round(hx + (hx - x))) , y, Math.abs(Math.round(hx + (hx - x)) - x), 1, "#4a4f5c");
+    }
+  };
+  leg(hx, hx - 66, "#d8dde6", "#ffffff");
+  leg(hx, hx + 66, "#d8dde6", "#ffffff");
+  // бетонні опори
+  p(hx - 74, h - 6, 16, 6, "#7a8496"); p(hx + 58, h - 6, 16, 6, "#7a8496");
+  // вісь
+  p(hx - 7, hy - 7, 14, 14, "#5d6370"); p(hx - 5, hy - 5, 10, 10, "#f0c544"); p(hx - 2, hy - 2, 4, 4, "#fff2a8");
+  // каса
+  p(150, h - 34, 24, 30, "#d63c3c"); p(150, h - 34, 24, 3, "#f2f2f2"); p(154, h - 27, 16, 9, "#bfe3ff"); p(155, h - 26, 6, 2, "#ffffff"); p(148, h - 38, 28, 5, "#f0c544");
   return outlineCanvas(c);
 }
-// крижана гірка: снігова вежа з драбиною й крижаний жолоб
+// крижана гірка: вежа зі сходами, жолоб плавно сходить до землі й переходить у льодяну доріжку
+export const SLIDE = { w: 144, h: 84, towerX: 2, towerW: 28, top: 52, chuteX0: 28, chuteLen: 100 };
+export function slideHeight(u) { return SLIDE.top * (1 - u) * (1 - u) * (1 - u * 0.15); }
 function iceSlideSprite() {
-  const [c, ctx] = makeCanvas(56, 76);
+  const { w, h, towerX, towerW, top, chuteX0, chuteLen } = SLIDE;
+  const [c, ctx] = makeCanvas(w, h);
   const p = P(ctx);
-  // вежа
-  p(2, 14, 20, 60, "#dfe8f4"); p(2, 14, 20, 3, "#ffffff"); p(18, 14, 4, 60, "#c8d6ea");
-  for (let y = 20; y < 72; y += 6) p(2, y, 20, 1, "#c8d6ea");
-  // драбина
-  p(4, 18, 2, 56, "#8a5a3b"); p(12, 18, 2, 56, "#8a5a3b"); for (let y = 22; y < 74; y += 5) p(4, y, 10, 2, "#a87446");
-  // майданчик і прапорці
-  p(0, 10, 26, 5, "#a87446"); p(0, 10, 26, 1, "#c9a27a");
-  p(2, 0, 1, 10, "#5a5f6a"); p(3, 0, 6, 4, "#d63c3c"); p(22, 2, 1, 8, "#5a5f6a"); p(23, 2, 5, 3, "#3d7fd9");
-  // жолоб — дугою донизу праворуч
-  for (let i = 0; i < 60; i++) {
-    const u = i / 59, x = Math.round(20 + u * 34), y = Math.round(14 + (u * u) * 56);
-    p(x - 1, y, 4, 4, "#7ac8ff"); p(x, y, 2, 1, "#dff4ff"); p(x - 1, y + 3, 4, 1, "#4a8cc0");
+  const g = h - 1; // лінія землі
+  // опори під жолобом
+  for (let k = 1; k < 7; k++) {
+    const u = k / 7.5, x = Math.round(chuteX0 + u * chuteLen), y = Math.round(g - slideHeight(u));
+    if (g - y > 6) { p(x, y + 4, 2, g - y - 4, "#8a5a3b"); p(x, y + 4, 1, g - y - 4, "#a87446"); }
   }
+  // вежа: снігова кладка, майданчик з бортиком і прапорцями
+  p(towerX, g - top, towerW, top + 1, "#dfe8f4"); p(towerX + towerW - 5, g - top, 5, top + 1, "#c4d2e6");
+  for (let y = g - top + 6; y < g; y += 7) { p(towerX, y, towerW, 1, "#c4d2e6"); for (let x = towerX + ((y / 7) % 2 ? 0 : 6); x < towerX + towerW; x += 12) p(x, y - 6, 1, 6, "#c4d2e6"); }
+  // сходи спереду (видно сходинки)
+  for (let k = 0; k < 9; k++) { const y = g - 4 - k * 6; p(towerX + 6, y, 13, 4, "#a87446"); p(towerX + 6, y, 13, 1, "#d6b08a"); p(towerX + 6, y + 3, 13, 1, "#6e4429"); }
+  p(towerX + 4, g - top, 2, top, "#6e4429"); p(towerX + 19, g - top, 2, top, "#6e4429");
+  p(towerX - 2, g - top - 4, towerW + 4, 5, "#a87446"); p(towerX - 2, g - top - 4, towerW + 4, 1, "#d6b08a");
+  for (let x = towerX - 2; x < towerX + towerW + 2; x += 4) p(x, g - top - 10, 1, 6, "#8a5a3b");
+  p(towerX - 2, g - top - 10, towerW + 4, 1, "#a87446");
+  p(towerX, g - top - 26, 1, 16, "#5a5f6a"); p(towerX + 1, g - top - 26, 7, 5, "#d63c3c");
+  p(towerX + towerW - 1, g - top - 24, 1, 14, "#5a5f6a"); p(towerX + towerW, g - top - 24, 6, 4, "#3d7fd9");
+  // жолоб: верхня поверхня (світла) і бокова стінка, внизу — плавний вихід на землю
+  for (let i = 0; i <= chuteLen; i++) {
+    const u = i / chuteLen, x = chuteX0 + i, y = Math.round(g - slideHeight(u)) - 6;
+    p(x, y, 1, 2, "#e8f8ff"); p(x, y + 2, 1, 3, "#9ad8ff"); p(x, y + 5, 1, 2, "#4a8cc0");
+    if (i % 9 === 0) p(x, y + 2, 1, 1, "#ffffff");
+  }
+  // бортики
+  for (let i = 0; i <= chuteLen; i += 1) { const u = i / chuteLen, y = Math.round(g - slideHeight(u)) - 8; p(chuteX0 + i, y, 1, 2, "#7ac8ff"); }
+  // кінець жолоба: язик, що лягає на лід
+  p(chuteX0 + chuteLen - 2, g - 6, 14, 2, "#bfeaff"); p(chuteX0 + chuteLen - 2, g - 4, 14, 2, "#7ac8ff");
   return outlineCanvas(c);
 }
+// сцена: дощата підлога на подіумі (передня стінка з LED-смугою, сходинки з боків),
+// задник — великий LED-екран у рамі з ферм; бічні ферми з колонками й прожекторами — окремий об'єкт
+export const STAGE = { w: 12, floorRows: 4 };
 function stageFloorSprite() {
-  const [c, ctx] = makeCanvas(112, 48);
+  const W = STAGE.w * 16, H = 5 * 16;
+  const [c, ctx] = makeCanvas(W, H);
   const p = P(ctx);
-  p(0, 0, 112, 44, "#8a5a3b");
-  for (let y = 0; y < 44; y += 6) p(0, y, 112, 1, "#6e4429");
-  for (let x = 0; x < 112; x += 22) p(x, 0, 1, 44, "#6e4429");
-  p(0, 40, 112, 8, "#5a3a24"); p(0, 40, 112, 1, "#c9a27a");
-  for (let x = 6; x < 112; x += 12) p(x, 43, 4, 3, "#ffe08a");
+  const top = H - 16; // передній край подіуму
+  // підлога: темні дошки зі швами й легким глянцем
+  p(0, 0, W, top, "#3a2a22");
+  for (let y = 0; y < top; y += 5) { p(0, y, W, 1, "#2a1d17"); for (let x = (y * 7) % 37; x < W; x += 37) p(x, y + 1, 1, 4, "#2a1d17"); }
+  for (let y = 2; y < top; y += 10) p(0, y, W, 1, "#4a3628");
+  // розмітка й килимова доріжка посередині
+  p(W / 2 - 18, 0, 36, top, "#8a1f2a"); p(W / 2 - 18, 0, 2, top, "#b8302f"); p(W / 2 + 16, 0, 2, top, "#b8302f");
+  for (const x of [20, W - 24]) { p(x, top - 10, 4, 1, "#f0c544"); p(x + 1, top - 11, 2, 3, "#f0c544"); }
+  // передній край: окантовка, стінка подіуму з чорною тканиною й LED-смугою
+  p(0, top, W, 2, "#c9a27a"); p(0, top + 2, W, 14, "#15121a");
+  for (let x = 2; x < W; x += 6) p(x, top + 3, 1, 12, "#221d28");
+  for (let x = 4; x < W - 4; x += 5) p(x, top + 6, 3, 2, ["#ff5a7a", "#ffe08a", "#7ad0ff"][(x / 5) % 3 | 0]);
+  // сходинки з обох боків
+  for (const x0 of [0, W - 16]) for (let k = 0; k < 3; k++) { p(x0, top + 2 + k * 5, 16, 5, k % 2 ? "#8a5a3b" : "#a87446"); p(x0, top + 2 + k * 5, 16, 1, "#d6b08a"); }
+  // моніторні колонки на авансцені
+  for (const x of [22, W - 36]) { p(x, top - 9, 14, 9, "#1b1b22"); p(x + 1, top - 8, 12, 1, "#3a3a46"); p(x + 3, top - 6, 4, 4, "#3a3a46"); p(x + 8, top - 6, 4, 4, "#3a3a46"); }
   return c;
 }
 function stageBackSprite() {
-  const [c, ctx] = makeCanvas(112, 64);
+  const W = STAGE.w * 16, H = 112;
+  const [c, ctx] = makeCanvas(W, H);
   const p = P(ctx);
-  p(4, 10, 104, 54, "#1f2a5a");
-  for (let i = 0; i < 18; i++) p(10 + ((i * 37) % 92), 16 + ((i * 23) % 40), 2, 2, i % 3 ? "#f0c544" : "#ffffff");
+  // рама з ферм
+  const truss = (x, y, w, h) => { p(x, y, w, h, "#9aa3b2"); p(x + 1, y + 1, w - 2, h - 2, "#2a2e38"); for (let k = 0; k < Math.max(w, h); k += 6) { if (w > h) { p(x + k, y + 1, 1, h - 2, "#9aa3b2"); } else { p(x + 1, y + k, w - 2, 1, "#9aa3b2"); } } };
+  truss(0, 4, 8, H - 4); truss(W - 8, 4, 8, H - 4); truss(0, 0, W, 8);
+  // екран
+  p(10, 12, W - 20, H - 22, "#050812"); p(10, 12, W - 20, 1, "#3a4466");
   // куліси
-  for (let x = 0; x < 22; x += 4) { p(x, 8, 4, 56, x % 8 ? "#b8302f" : "#d63c3c"); p(108 - x - 4, 8, 4, 56, x % 8 ? "#b8302f" : "#d63c3c"); }
-  // арка з лампочками
-  p(0, 0, 112, 10, "#a33a2f"); p(0, 0, 112, 2, "#f0c544");
-  for (let x = 4; x < 112; x += 8) p(x, 4, 3, 3, (x / 8) % 2 ? "#ffe08a" : "#ff8ab8");
+  for (let x = 8; x < 22; x += 3) { p(x, 10, 3, H - 10, x % 6 ? "#7a1520" : "#a32030"); p(W - x - 3, 10, 3, H - 10, x % 6 ? "#7a1520" : "#a32030"); }
+  p(8, 8, W - 16, 6, "#a32030"); for (let x = 8; x < W - 8; x += 8) p(x + 2, 14, 4, 3, "#7a1520");
+  return outlineCanvas(c);
+}
+// бічні вежі-ферми з колонками внизу й прожекторами на консолях нагорі (без поперечної балки — не закриває екран)
+function stageTrussSprite() {
+  const W = (STAGE.w + 2) * 16, H = 136;
+  const [c, ctx] = makeCanvas(W, H);
+  const p = P(ctx);
+  const tower = (x, dir) => {
+    p(x + 2, 10, 12, H - 10, "#9aa3b2");
+    p(x + 4, 10, 8, H - 10, "#20242e");
+    for (let y = 12; y < H; y += 8) { p(x + 4, y, 8, 1, "#9aa3b2"); p(x + 4 + ((y / 8) % 2 ? 0 : 6), y, 2, 8, "#6a7384"); }
+    // консоль із двома прожекторами
+    const ax = dir > 0 ? x + 14 : x - 16;
+    p(ax, 10, 18, 4, "#9aa3b2"); p(ax + 1, 11, 16, 2, "#20242e");
+    for (const k of [0, 1]) { const lx = ax + 2 + k * 9; p(lx, 14, 7, 7, "#1b1b22"); p(lx + 1, 20, 5, 2, "#fff6d0"); p(lx + 2, 12, 2, 3, "#5a5f6a"); }
+    // колонки
+    p(x, H - 44, 16, 22, "#16161c"); p(x + 1, H - 43, 14, 1, "#3a3a46"); p(x + 4, H - 40, 8, 8, "#2e2e38"); p(x + 6, H - 38, 4, 4, "#4a4a58"); p(x + 5, H - 29, 6, 5, "#2e2e38");
+    p(x, H - 22, 16, 22, "#16161c"); p(x + 1, H - 21, 14, 1, "#3a3a46"); p(x + 3, H - 18, 10, 10, "#2e2e38"); p(x + 6, H - 15, 4, 4, "#4a4a58");
+  };
+  tower(0, 1); tower(W - 16, -1);
   return outlineCanvas(c);
 }
 function carnGateSprite() {
@@ -1748,10 +1857,11 @@ export const OBJ = {
   railh: { fp: [1, 1], spr: () => cached("railh", () => railSprite(false)) },
   railv: { fp: [1, 1], spr: () => cached("railv", () => railSprite(true)) },
   carousel: { fp: [5, 3], spr: () => cached("carousel", carouselSprite), light: (o) => [{ x: o.px + 40, y: o.py + 8, r: 60, c: "255,214,140", night: true }] },
-  ferris: { fp: [5, 2], spr: () => cached("ferris", ferrisSprite), light: (o) => [{ x: o.px + 40, y: o.py - 40, r: 70, c: "255,180,220", night: true }] },
-  iceslide: { fp: [3, 2], spr: () => cached("iceslide", iceSlideSprite) },
-  stagefloor: { fp: [7, 3], flat: true, nosolid: true, spr: () => cached("stagefloor", stageFloorSprite) },
-  stageback: { fp: [7, 1], spr: () => cached("stageback", stageBackSprite), light: (o) => [{ x: o.px + 56, y: o.py + 30, r: 80, c: "255,200,150", night: true }] },
+  ferris: { fp: [12, 2], nosolid: true, spr: () => cached("ferris", ferrisSprite), light: (o) => [{ x: o.sx + FERRIS.hx, y: o.sy + FERRIS.hy, r: 110, c: "255,170,220", night: true }, { x: o.sx + FERRIS.hx, y: o.sy + FERRIS.h - 16, r: 60, c: "255,214,140", night: true }] },
+  iceslide: { fp: [9, 2], nosolid: true, spr: () => cached("iceslide", iceSlideSprite), light: (o) => [{ x: o.px + 16, y: o.py - 30, r: 40, c: "170,220,255", night: true }] },
+  stagefloor: { fp: [STAGE.w, 5], flat: true, nosolid: true, spr: () => cached("stagefloor", stageFloorSprite) },
+  stageback: { fp: [STAGE.w, 1], spr: () => cached("stageback", stageBackSprite), light: (o) => [{ x: o.px + STAGE.w * 8, y: o.py - 20, r: 90, c: "160,140,255", night: true }] },
+  stagetruss: { fp: [STAGE.w + 2, 1], nosolid: true, spr: () => cached("stagetruss", stageTrussSprite), light: (o) => [0, 1, 2, 3].map((i) => ({ x: o.px + 40 + i * Math.round((STAGE.w * 16 - 48) / 3), y: o.py - 30, r: 50, c: ["255,120,160", "255,220,140", "140,200,255"][i % 3], night: true })) },
   carngate: { fp: [6, 1], nosolid: true, spr: () => cached("carngate", carnGateSprite), light: (o) => [{ x: o.px + 48, y: o.py - 30, r: 60, c: "255,190,220", night: true }] },
   questboard: { fp: [2, 1], spr: () => cached("questboard", questBoardSprite) },
   ctarget: { fp: [1, 1], spr: () => cached("ctarget", targetSprite) },

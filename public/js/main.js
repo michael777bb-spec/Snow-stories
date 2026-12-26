@@ -96,7 +96,7 @@ function getMap(id) { return (mapCache[id] ||= buildMap(id)); }
 function thumb(id) {
   const map = getMap(id);
   const W = 256, H = 132;
-  const focus = { amela: [35.5, 24], aurora: [36, 30], winterfell: [40, 24], carnival: [24, 20] }[id];
+  const focus = { amela: [35.5, 24], aurora: [36, 30], winterfell: [40, 24], carnival: [28, 20] }[id];
   const cx = Math.round(focus[0] * TILE - W / 2), cy = Math.round(focus[1] * TILE - H / 2);
   const [c, ctx] = makeCanvas(W, H);
   ctx.fillStyle = "#e8eef6"; ctx.fillRect(0, 0, W, H);

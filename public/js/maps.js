@@ -475,71 +475,122 @@ const NPC_LOOKS = {
 
 // ======================= ЗИМОВИЙ КАРНАВАЛ =======================
 function buildCarnival() {
-  const b = newBuilder("carnival", 60, 50);
+  const b = newBuilder("carnival", 98, 54);
   // площа й дорога від воріт
-  b.rect(7, 7, 46, 36, T.PLAZA);
-  b.rect(28, 43, 4, 5, T.PATH);
-  b.ellipse(30, 25, 9, 6, T.PLAZA);
+  b.rect(6, 6, 51, 41, T.PLAZA);
+  b.rect(28, 47, 4, 7, T.PATH);
   // ворота
-  b.add("carngate", 27, 43);
-  b.label(30, 39.6, "Зимовий карнавал");
-  // сцена
-  b.add("stageback", 26, 8);
-  b.add("stagefloor", 26, 9);
-  b.label(29.5, 6.6, "Сцена");
+  b.add("carngate", 27, 47);
+  b.label(30, 43.6, "Зимовий карнавал");
+
+  // сцена: задник-екран, подіум (передня стінка тверда, сходинки з боків), ферми з колонками й прожекторами
+  const SX = 23, SY = 6, SW = 12;
+  b.add("stageback", SX, SY);
+  b.add("stagefloor", SX, SY + 1);
+  b.mark(SX + 1, SY + 5, SW - 2, 1, 1);
+  b.add("stagetruss", SX - 1, SY + 5);
+  b.mark(SX - 1, SY + 5, 1, 1, 1); b.mark(SX + SW, SY + 5, 1, 1, 1);
+  b.label(SX + SW / 2, SY - 6.2, "Сцена");
+
   // велика ялинка посередині (на неї теж можна залізти)
-  b.add("xtree", 28, 22);
-  // карусель, колесо огляду, крижана гірка
-  b.add("carousel", 11, 17);
-  b.interact(13, 20, "carousel", "Покататися на каруселі", {}, 16);
-  b.label(13.5, 13.4, "Карусель");
-  b.add("ferris", 42, 16);
-  b.interact(44, 18, "ferris", "Колесо огляду", {}, 18);
-  b.label(44.5, 9.6, "Колесо огляду");
-  b.add("iceslide", 10, 30);
-  b.interact(10, 32, "slide", "Скотитися з гірки", {}, 14);
-  b.reserve(10, 32, 4, 1);
-  b.label(11.5, 27, "Крижана гірка");
+  b.add("xtree", 28, 23);
+  // карусель
+  b.add("carousel", 9, 16);
+  b.interact(11, 19, "carousel", "Покататися на каруселі", {}, 16);
+  b.label(11.5, 12.4, "Карусель");
+  // велике колесо огляду: під ним не ходимо (щоб не зникати за ним)
+  const FX = 40, FY = 17;
+  b.add("ferris", FX, FY);
+  b.mark(FX + 1, FY - 6, 10, 6, 1);
+  b.mark(FX, FY, 3, 2, 1); b.mark(FX + 9, FY, 3, 2, 1);
+  b.interact(FX + 6, FY + 2, "ferris", "Сісти в кабінку колеса огляду", {}, 18);
+  b.label(FX + 6, FY - 11.6, "Колесо огляду");
+  // крижана гірка: вежа зліва, жолоб праворуч і льодяна доріжка на землі
+  const GX = 7, GY = 31;
+  b.add("iceslide", GX, GY);
+  b.mark(GX, GY, 2, 2, 1); b.mark(GX + 2, GY, 5, 1, 1);
+  b.rect(GX + 8, GY + 1, 7, 1, T.ICE);
+  b.interact(GX + 1, GY + 2, "slide", "Піднятися й скотитися з гірки", {}, 14);
+  b.reserve(GX + 7, GY + 1, 8, 1);
+  b.label(GX + 4, GY - 4.6, "Крижана гірка");
+
   // тир: прилавок, огорожа й мішені
-  b.add("tir", 39, 36);
+  b.add("tir", 38, 37);
   const targets = [];
-  for (let i = 0; i < 6; i++) { b.add("ctarget", 39 + i, 31); targets.push({ x: (39 + i) * TILE + 8, y: 31 * TILE + 12 }); }
-  for (let y = 31; y <= 35; y++) { b.add("railv", 38, y); b.add("railv", 45, y); }
-  for (let x = 39; x <= 44; x++) b.add("railh", x, 30);
-  b.label(41.5, 35.6, "Тир: влучте сніжкою (F)");
+  for (let i = 0; i < 6; i++) { b.add("ctarget", 39 + i, 32); targets.push({ x: (39 + i) * TILE + 8, y: 32 * TILE + 12 }); }
+  for (let y = 32; y <= 36; y++) { b.add("railv", 38, y); b.add("railv", 45, y); }
+  for (let x = 39; x <= 44; x++) b.add("railh", x, 31);
+  b.label(41.5, 36.6, "Тир: влучте сніжкою (F)");
   // квести: дошка й ведуча
-  b.add("questboard", 23, 37);
-  b.label(24, 35.4, "Квести карнавалу");
+  b.add("questboard", 22, 40);
+  b.label(23, 38.4, "Квести карнавалу");
+  // сувенірна крамниця
+  shopBuilding(b, "shop", 47, 39, "Сувеніри «Карнавал»", { souv: "carnival", wall: "pink", awning: "#ff5a8a" });
   // кіоски
-  b.add("stall", 33, 37); b.interact(34, 39, "shop", "Какао й пряники", { shop: "cafe" }, 16);
-  b.add("stall", 17, 36); b.add("stall", 47, 25);
+  b.add("stall", 33, 41); b.interact(34, 43, "shop", "Какао й пряники", { shop: "cafe" }, 16);
+  b.add("stall", 16, 38); b.add("stall", 50, 27);
+
+  // ковзанка
+  b.rect(59, 24, 15, 11, T.ICE);
+  rinkBoards(b, 58, 23, 74, 35, [[58, 28], [58, 29], [66, 35], [67, 35]]);
+  b.rect(56, 28, 2, 2, T.PATH);
+  for (const [x, y] of [[57, 22], [75, 22], [57, 36], [75, 36], [75, 29]]) b.add("lamp", x, y);
+  b.label(66.5, 22.4, "Ковзанка");
+  b.add("bench", 61, 37); b.add("bench", 69, 37);
+  b.rect(66, 36, 2, 9, T.PATH);
+
+  // гірка для лиж і санок з підйомником (схід)
+  const trail = (y) => 84 + Math.round(Math.sin(y * 0.24) * 1.8);
+  b.rect(77, 3, 18, 6, T.PLAZA);
+  b.rect(76, 10, 21, 3, T.ROCK);
+  for (let x = 76; x < 97; x++) { const d = Math.round(Math.sin(x * 0.5) * 1.2); b.rect(x, 9 + d, 1, 2, T.ROCK); }
+  for (let y = 9; y <= 42; y++) b.rect(trail(y) - 4, y, 9, 1, T.PISTE);
+  for (let y = 13; y <= 40; y += 3) { b.add("pole", trail(y) - 5, y, { v: 0 }); b.add("pole", trail(y) + 5, y, { v: 1 }); }
+  b.add("skirack", 78, 4); b.add("sledrack", 82, 4);
+  b.interact(79, 5, "rent", "Взяти лижі й з'їхати", { gear: "ski" }, 12);
+  b.interact(83, 5, "rent", "Взяти санки й з'їхати", { gear: "sled" }, 12);
+  b.label(83, 2.6, "Старт траси");
+  b.add("liftstation", 90, 4);
+  b.interact(91, 6, "lift", "Підйомник: вниз", { dir: "down" }, 14);
+  for (let y = 9; y <= 39; y += 5) b.add("liftpost", 91, y);
+  b.reserve(90, 7, 3, 35);
+  b.rect(77, 43, 19, 4, T.PLAZA);
+  b.add("liftstation", 90, 42);
+  b.interact(91, 44, "lift", "Підйомник: нагору", { dir: "up" }, 14);
+  b.label(91.5, 40.6, "Підйомник");
+  b.label(84, 42.6, "Фініш");
+  b.rect(56, 44, 21, 2, T.PATH);
+  b.add("lanternpost", 79, 46); b.add("lanternpost", 88, 46); b.add("lanternpost", 79, 7); b.add("lanternpost", 88, 7);
+  b.scatter("pine", 180, 76, 11, 97, 42, (t, x) => t === T.SNOW && (x < 90 || x > 92), (r) => ({ v: Math.floor(r() * 3) }));
+
   // паперові ліхтарики довкола площі (квест «Запали ліхтарики»)
-  const lanterns = [[16, 12], [38, 11], [51, 21], [50, 33], [20, 41], [8, 24]];
+  const lanterns = [[15, 11], [37, 12], [53, 22], [54, 34], [19, 45], [6, 25]];
   for (const [x, y] of lanterns) b.add("clantern", x, y);
-  for (const [x, y] of [[24, 13], [35, 13], [22, 31], [37, 31], [31, 41], [9, 38], [52, 12]]) if (b.isFree(x, y, 1, 1)) b.add("lanternpost", x, y);
-  for (const [x, y] of [[23, 26], [35, 26], [24, 19], [34, 19]]) b.add("bench", x, y);
-  b.add("snowman", 20, 15); b.add("snowman", 36, 28); b.add("snowman", 15, 34);
+  for (const [x, y] of [[21, 14], [37, 14], [21, 33], [36, 33], [31, 45], [9, 42], [55, 12]]) if (b.isFree(x, y, 1, 1)) b.add("lanternpost", x, y);
+  for (const [x, y] of [[23, 27], [33, 27], [23, 20], [33, 20]]) b.add("bench", x, y);
+  b.add("snowman", 19, 18); b.add("snowman", 36, 29); b.add("snowman", 16, 35);
   forestBorder(b, 3);
-  b.scatter("pine", 26, 3, 3, 57, 47, (t) => t === T.SNOW, (r) => ({ v: Math.floor(r() * 3) }));
-  b.scatter("bush", 12, 3, 3, 57, 47, (t) => t === T.SNOW);
+  b.scatter("pine", 30, 3, 3, 76, 51, (t) => t === T.SNOW, (r) => ({ v: Math.floor(r() * 3) }));
+  b.scatter("bush", 14, 3, 3, 76, 51, (t) => t === T.SNOW);
   const P = (x, y) => ({ x: x * TILE + 8, y: y * TILE + 8 });
   return b.build({
     name: "Карнавал",
-    spawn: { x: 30 * TILE, y: 46 * TILE },
+    spawn: { x: 30 * TILE, y: 51 * TILE },
     houses: b.houses, places: b.places,
     fireworks: true,
+    lift: { x: 91 * TILE + 8, y0: 5 * TILE + 4, y1: 43 * TILE + 4, top: { x: 91 * TILE + 8, y: 7 * TILE + 8 }, bottom: { x: 91 * TILE + 8, y: 45 * TILE + 8 } },
+    ski: { start: { x: trail(10) * TILE + 8, y: 10 * TILE + 8 }, endY: 42 * TILE + 8, trail, finish: { x: 84 * TILE + 8, y: 44 * TILE + 8 } },
     carnival: {
-      stage: [26 * TILE, 9 * TILE, 33 * TILE, 12 * TILE],
-      slide: { x: 10 * TILE, y: 30 * TILE },
-      carousel: { x: 13.5 * TILE, y: 18.5 * TILE },
+      stage: [SX * TILE, (SY + 1) * TILE, (SX + SW) * TILE, (SY + 5) * TILE],
+      slide: { x: GX * TILE, y: GY * TILE },
       targets,
       lanterns: lanterns.map(([x, y]) => ({ tx: x, ty: y, ...P(x, y) })),
-      area: [8, 8, 52, 42],
+      area: [7, 7, 56, 45],
     },
     // гірлянди між ліхтариками (над площею)
     garlands: lanterns.map(([x, y], i) => { const [x2, y2] = lanterns[(i + 1) % lanterns.length]; return [x * TILE + 12, y * TILE - 18, x2 * TILE + 12, y2 * TILE - 18]; }),
     npcSpawns: [
-      { kind: "person", x: 26 * TILE + 8, y: 38 * TILE + 10, look: NPC_LOOKS.host, name: "Ведуча Соломія", static: true, talk: "host" },
+      { kind: "person", x: 25 * TILE + 8, y: 41 * TILE + 10, look: NPC_LOOKS.host, name: "Ведуча Соломія", static: true, talk: "host" },
     ],
   });
 }

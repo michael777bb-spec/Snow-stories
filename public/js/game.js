@@ -2,7 +2,7 @@
 import { TILE, clamp, lerp, smooth, makeCanvas, gameHour, nightness, duskness, dist, setServerTime, now as worldNow, DAY_MS, mix, g as gw, PAL, hash2, clockText } from "./util.js";
 import { iconCanvas, drawPaperMap } from "./icons.js";
 import { getCharSprite, CAX, CAY, drawHeld, ITEMS, itemIcon, ageDrop } from "./sprites.js";
-import { T, OBJ, FURN, isSolid, tileAt, makeObject, prepareObject, renderGround, seatFace, furnDims, liftChair, furnIcon } from "./world.js";
+import { T, OBJ, FURN, isSolid, tileAt, makeObject, prepareObject, renderGround, seatFace, furnDims, liftChair, furnIcon, FERRIS, SLIDE, slideHeight } from "./world.js";
 import { buildMap, buildInterior, MAP_INFO } from "./maps.js";
 import { drawPanorama, skyColors } from "./panorama.js";
 import { animalSprite } from "./animals.js";
@@ -259,6 +259,7 @@ export class Game {
       if (!this.running || typing(e)) return;
       const k = e.key.toLowerCase();
       if (this.ui.onGameKey(e, k)) return;
+      if (this.player.wheel && [" ", "e", "у", "v", "м", "enter"].includes(k)) { e.preventDefault(); if (!this.keys.has(k)) this.toggleWheelView(); this.keys.add(k); return; }
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault();
       if (this.cutscene) {
         if ((k === "escape" || k === " " || k === "e" || k === "у" || k === "enter") && this.cutscene.t > 1.2 && this.cutscene.type !== "fade") this.cutscene.t = this.cutscene.dur ?? 1e9;
@@ -365,6 +366,7 @@ export class Game {
     const p = this.player;
     // карусель і гірка ведуть персонажа самі (він там «сидить»)
     if (p.carnRide) { this.updateCarnRide(dt); return; }
+    if (p.wheel) { this.updateWheel(dt); return; }
     const iv = this.inputVec();
     const has = Math.abs(iv.x) + Math.abs(iv.y) > 0.05;
     if (this.jobs.fishing) {
@@ -564,8 +566,8 @@ export class Game {
       case "talk": return it.npc.talk === "host" ? "Квест дня від ведучої" : it.npc.talk === "conductor" ? "Попросити чаю в провідниці" : "Поговорити з машиністом";
       case "lantern": return "Запалити ліхтарик";
       case "carousel": return "Покататися на каруселі";
-      case "ferris": return "Покататися на колесі огляду";
-      case "slide": return "Скотитися з крижаної гірки";
+      case "ferris": return "Сісти в кабінку колеса огляду";
+      case "slide": return "Піднятися й скотитися з гірки";
       case "pile": return "Прибрати сніг (тримати E, +3)";
     }
     return it.label || "";
@@ -583,6 +585,8 @@ export class Game {
 
   onInteractKey() {
     if (this.build) return;
+    if (this.player.wheel) { this.toggleWheelView(); return; }
+    if (this.player.carnRide) return;
     if (this.player.sit) { this.standUp(); return; }
     if (this.player.sleep) { this.wakeUp("Ви прокинулися"); return; }
     if (this.player.climb) { this.climbDown(); return; }
@@ -615,7 +619,7 @@ export class Game {
       case "lantern": this.lightLantern(it.i); break;
       case "carousel": this.startCarnRide("carousel"); break;
       case "slide": this.startCarnRide("slide"); break;
-      case "ferris": this.cutscene = { type: "view", t: 0, scroll: this.player.x * 2 }; this.ui.toast("Вид з колеса огляду! Esc — назад"); break;
+      case "ferris": this.boardWheel(); break;
       case "cashier": this.talkTo(this.npcs.get(this.sceneId)?.find((n) => n.talk === "cashier") || { talk: "cashier" }); break;
       case "routemap": this.ui.openRouteMap(); break;
       case "rent": this.startDescent(it.gear); break;
@@ -831,24 +835,208 @@ export class Game {
       if (R.t > 5) { p.sit = null; p.carnRide = null; p.x = R.back.x; p.y = R.back.y; p.dir = 0; this.progressQuest("carousel"); this.ui.toast("Яка весела поїздка!"); }
       return;
     }
-    // гірка: вгору драбиною, потім униз крижаним жолобом
-    const base = { x: o.px + 8, y: o.py + 40 }, top = { x: o.px + 12, y: o.sy + 16 };
-    if (R.t < 0.8) {
-      const u = R.t / 0.8;
-      p.sit = null; p.x = lerp(base.x, top.x, u); p.y = lerp(base.y, top.y, u); p.dir = 3; p.moving = true; p.anim += dt * 10; p.frame = Math.floor(p.anim) % 4;
+    // гірка: сходами на вежу, жолобом униз (плавно сходить до землі) і далі по льодяній доріжці
+    const g = o.py + 32 - 1, bx = o.px + SLIDE.towerX + 14, x0 = o.px + SLIDE.chuteX0;
+    const CLIMB = 1.3, SEAT = 0.35, SLIDE_T = 1.15, RUN = 1.1;
+    p.moving = false;
+    if (R.t < CLIMB) {
+      const u = R.t / CLIMB;
+      p.sit = null; p.x = bx; p.y = g + 2 - u * (SLIDE.top + 2); p.dir = 3; p.moving = true; p.anim += dt * 9; p.frame = Math.floor(p.anim) % 4;
       return;
     }
-    const u = Math.min(1, (R.t - 0.8) / 0.9);
-    p.moving = false;
-    p.x = o.px + 22 + u * 34; p.y = o.sy + 18 + u * u * 56;
-    p.sit = { o: null, back: R.back, face: "right" }; p.dir = 2;
-    if (Math.random() < 0.7) this.parts.push({ type: "snow", x: p.x - 4, y: p.y, vx: -20 - Math.random() * 30, vy: -Math.random() * 30, t: 0, life: 0.4 });
-    if (u >= 1) {
-      p.sit = null; p.carnRide = null; p.x = o.px + 60; p.y = o.py + 40; p.dir = 0;
-      for (let k = 0; k < 14; k++) this.parts.push({ type: "snow", x: p.x, y: p.y - 2, vx: (Math.random() - 0.5) * 90, vy: -Math.random() * 60, t: 0, life: 0.6 });
-      sfx("hit", 0.6);
+    if (R.t < CLIMB + SEAT) {
+      const u = (R.t - CLIMB) / SEAT;
+      p.x = lerp(bx, x0 + 2, u); p.y = g - SLIDE.top - 3; p.dir = 2;
+      p.sit = u > 0.5 ? { o: null, back: R.back, face: "right" } : null;
+      return;
+    }
+    if (R.t < CLIMB + SEAT + SLIDE_T) {
+      const k = (R.t - CLIMB - SEAT) / SLIDE_T, u = Math.min(1, k * k * 0.55 + k * 0.45);
+      p.x = x0 + 2 + u * (SLIDE.chuteLen - 2); p.y = g - slideHeight(u) - 3 * (1 - u); p.dir = 2;
+      p.sit = { o: null, back: R.back, face: "right" };
+      if (!R.whoosh && u > 0.05) { R.whoosh = true; sfx("throw"); }
+      if (Math.random() < 0.6) this.parts.push({ type: "snow", x: p.x - 6, y: p.y - 2, vx: -30 - Math.random() * 30, vy: -Math.random() * 20, t: 0, life: 0.35 });
+      return;
+    }
+    // по льоду: швидкість спадає, потім встаємо
+    const k = Math.min(1, (R.t - CLIMB - SEAT - SLIDE_T) / RUN);
+    p.x = x0 + SLIDE.chuteLen + 4 + 100 * (1 - (1 - k) * (1 - k)); p.y = g;
+    p.sit = k < 0.85 ? { o: null, back: R.back, face: "right" } : null; p.dir = 2;
+    if (k < 0.7 && Math.random() < 0.5) this.parts.push({ type: "snow", x: p.x - 4, y: p.y - 1, vx: -20 - Math.random() * 20, vy: -Math.random() * 15, t: 0, life: 0.3 });
+    if (k >= 1) {
+      p.sit = null; p.carnRide = null; p.dir = 0;
       this.progressQuest("slide");
     }
+  }
+
+  // ---------- колесо огляду ----------
+  wheelInfo() {
+    const o = this.map.objects.find((x) => x.type === "ferris");
+    if (!o) return null;
+    return { o, cx: o.sx + FERRIS.hx, cy: o.sy + FERRIS.hy, R: FERRIS.R, n: FERRIS.n, w: (Math.PI * 2) / FERRIS.period };
+  }
+  // кут кабінки k зараз (однаковий у всіх гравців — від серверного часу); π/2 — внизу
+  cabinAngle(W, k, ms = worldNow()) { return ((ms / 1000) * W.w) % (Math.PI * 2) + (k * Math.PI * 2) / W.n; }
+  cabinPos(W, k, ms) { const a = this.cabinAngle(W, k, ms); return { a, x: W.cx + Math.cos(a) * W.R, y: W.cy + Math.sin(a) * W.R }; }
+
+  boardWheel() {
+    const W = this.wheelInfo(), p = this.player;
+    if (!W || p.wheel || p.carnRide) return;
+    // сідаємо в кабінку, що зараз найближче до майданчика
+    let best = 0, bd = 1e9;
+    for (let k = 0; k < W.n; k++) {
+      let d = this.cabinAngle(W, k) - Math.PI / 2;
+      d = ((d % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
+      if (Math.abs(d) < bd) { bd = Math.abs(d); best = k; }
+    }
+    let rel = this.cabinAngle(W, best) - Math.PI / 2;
+    rel = ((rel % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
+    this.dismount();
+    p.sit = null;
+    p.wheel = { k: best, t: 0, dur: (Math.PI * 2 - rel) / W.w, view: true, back: { x: p.x, y: p.y } };
+    this._aerial = null;
+    sfx("sit");
+    this.ui.toast("Кабінка рушила! E / пробіл — перемкнути вигляд");
+  }
+
+  toggleWheelView() {
+    const w = this.player.wheel;
+    if (!w) return;
+    w.view = !w.view;
+    sfx("click");
+  }
+
+  updateWheel(dt) {
+    const p = this.player, w = p.wheel, W = this.wheelInfo();
+    w.t += dt;
+    p.vx = p.vy = 0; p.moving = false; p.dir = 0;
+    this.current = null;
+    const c = this.cabinPos(W, w.k);
+    p.x = c.x; p.y = c.y + 30;
+    const hgt = Math.round(((1 - Math.sin(c.a)) / 2) * 34);
+    this.ui.setPrompt(w.view ? `Висота ${hgt} м · E — вигляд збоку` : `Колесо огляду · E — вигляд з кабінки`);
+    if (w.t >= w.dur) {
+      p.wheel = null;
+      p.x = W.cx; p.y = W.o.py + 2 * TILE + 10; p.dir = 0;
+      this.ui.toast("Яке видовище! Кабінка повернулася на майданчик");
+      this.progressQuest("wheel");
+    }
+  }
+
+  // вигляд з кабінки: каркас, скло з відблисками, лавка, гравець (і сусіди по кабінці) збоку, а за склом — карнавал і гори
+  renderWheelView(hour) {
+    const v = this.vctx, vw = this.vw, vh = this.vh, W = this.wheelInfo(), w = this.player.wheel;
+    const c = this.cabinPos(W, w.k);
+    const h = (1 - Math.sin(c.a)) / 2;
+    const night = nightness(hour);
+    const sway = Math.round(Math.sin(this.time * 1.3) * 1.5);
+    // небо й гори
+    const hor = Math.round(vh * (0.56 - 0.26 * h));
+    const H2 = Math.round(vh * 1.3);
+    drawPanorama(v, 0, hor - Math.round(H2 * 0.5), vw, H2, { t: this.time, hour, scroll: this.player.wheel.k * 300 + this.time * 3, lift: 0 });
+    // карнавал унизу в перспективі
+    const A = this.aerialMap(hour);
+    const nearY = A.y0 + 10, farY = A.y1, cxN = W.cx, cxF = this.map.w * TILE / 2;
+    const wN = 200 + h * 180, wF = this.map.w * TILE * 1.05;
+    for (let yy = hor; yy < vh; yy++) {
+      const d = (yy - hor + 1) / (vh - hor);
+      const u = Math.pow(1 - d, 2.2);
+      const sy = Math.round(lerp(nearY, farY, u)) - A.y0;
+      const sw = lerp(wN, wF, u), sx = lerp(cxN, cxF, u) - sw / 2;
+      if (sy < 0 || sy >= A.c.height) continue;
+      v.drawImage(A.c, sx, sy, sw, 1, 0, yy, vw, 1);
+    }
+    // серпанок біля обрію
+    const gr = v.createLinearGradient(0, hor - 4, 0, hor + 26);
+    gr.addColorStop(0, `rgba(${night > 0.5 ? "30,40,90" : "220,232,250"},0.75)`); gr.addColorStop(1, `rgba(${night > 0.5 ? "30,40,90" : "220,232,250"},0)`);
+    v.fillStyle = gr; v.fillRect(0, hor - 4, vw, 30);
+    for (const f of this.flakes) {
+      const fx = (((f.x - this.time * 6 * f.z) % vw) + vw) % vw, fy = (((f.y + this.time * (12 + f.z * 16)) % vh) + vh) % vh;
+      v.fillStyle = "rgba(255,255,255,0.8)"; v.fillRect(Math.floor(fx), Math.floor(fy), 1, 1);
+    }
+    // кабінка
+    const cabCols = ["#d63c3c", "#3d7fd9", "#4caf6a", "#e0a020", "#d25a9c", "#e0793a", "#7b4fcf", "#2f8f87"];
+    const col = cabCols[w.k % cabCols.length];
+    const shade = night > 0.4 ? 0.55 : 1;
+    const dark = (hex, k) => { const n = parseInt(hex.slice(1), 16); const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return `rgb(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k)})`; };
+    const wx0 = Math.round(vw * 0.06), wx1 = Math.round(vw * 0.94), wy0 = Math.round(vh * 0.1) + sway, wy1 = Math.round(vh * 0.66) + sway, rr = 8;
+    // стіни довкола вікна
+    v.fillStyle = dark(col, 0.55 * shade);
+    v.fillRect(0, 0, vw, wy0); v.fillRect(0, wy1, vw, vh - wy1); v.fillRect(0, wy0, wx0, wy1 - wy0); v.fillRect(wx1, wy0, vw - wx1, wy1 - wy0);
+    for (let k = 0; k < rr; k++) { const cut = Math.round(rr - Math.sqrt(rr * rr - (rr - k) * (rr - k))); v.fillRect(wx0, wy0 + k, cut, 1); v.fillRect(wx1 - cut, wy0 + k, cut, 1); v.fillRect(wx0, wy1 - 1 - k, cut, 1); v.fillRect(wx1 - cut, wy1 - 1 - k, cut, 1); }
+    // скло: легкий відтінок, відблиски, іній у кутках
+    v.fillStyle = "rgba(170,210,255,0.08)"; v.fillRect(wx0, wy0, wx1 - wx0, wy1 - wy0);
+    v.fillStyle = "rgba(255,255,255,0.10)";
+    for (let k = 0; k < 2; k++) { const bx0 = wx0 + 18 + k * 26 + ((this.time * 4) % 6); for (let y = wy0; y < wy1; y++) v.fillRect(Math.round(bx0 + (wy1 - y) * 0.5), y, 7 - k * 3, 1); }
+    v.fillStyle = "rgba(255,255,255,0.55)";
+    for (let k = 0; k < 26; k++) { const a = hash2(k, 3, 9), b2 = hash2(k, 5, 9); v.fillRect(wx0 + 2 + Math.round(a * a * 18), wy1 - 3 - Math.round(b2 * b2 * 12), 1, 1); v.fillRect(wx1 - 3 - Math.round(b2 * b2 * 18), wy0 + 2 + Math.round(a * a * 10), 1, 1); }
+    // рама й імпости
+    v.fillStyle = "#c8ced8"; v.fillRect(wx0 - 2, wy0 - 2, wx1 - wx0 + 4, 2); v.fillRect(wx0 - 2, wy1, wx1 - wx0 + 4, 3); v.fillRect(wx0 - 2, wy0, 2, wy1 - wy0); v.fillRect(wx1, wy0, 2, wy1 - wy0);
+    v.fillStyle = "#8a93a3"; const mx = Math.round((wx0 + wx1) / 2); v.fillRect(mx - 1, wy0, 3, wy1 - wy0); v.fillRect(wx0, Math.round(wy0 + (wy1 - wy0) * 0.18), wx1 - wx0, 2);
+    v.fillStyle = "#ffffff"; v.fillRect(wx0 - 2, wy0 - 2, wx1 - wx0 + 4, 1);
+    // стеля з плафоном, підлога, лавка з подушкою
+    v.fillStyle = dark(col, 0.85 * shade); v.fillRect(0, 0, vw, 6 + sway);
+    v.fillStyle = night > 0.4 ? "#ffe9a8" : "#f2f2f2"; v.fillRect(mx - 10, 2 + sway, 20, 3);
+    const by = Math.round(vh * 0.8) + sway;
+    v.fillStyle = "#2a2e38"; v.fillRect(0, by + 10, vw, vh - by - 10);
+    v.fillStyle = dark("#8a5a3b", shade); v.fillRect(Math.round(vw * 0.03), by, Math.round(vw * 0.94), 10);
+    v.fillStyle = dark("#c9a27a", shade); v.fillRect(Math.round(vw * 0.03), by, Math.round(vw * 0.94), 2);
+    v.fillStyle = dark(col, 0.9 * shade); v.fillRect(Math.round(vw * 0.05), by - 4, Math.round(vw * 0.9), 5);
+    // вигляд «через плече»: свій персонаж великим планом зі спини ліворуч унизу, сусіди по кабінці — праворуч, усі дивляться у вікно
+    const mates = [];
+    for (const r of this.remotes.values()) if (r.sc === "out" && r.a === "wheel" + w.k) mates.push(r);
+    const drawBack = (look, x, scale, turn) => {
+      const spr = getCharSprite(look, 3, 0, true, false);
+      const sw = spr.width * scale, sh = spr.height * scale;
+      const bob = Math.round(Math.sin(this.time * 1.3 + x) * 1);
+      const yTop = Math.round(vh - sh * 0.9) + sway + bob;
+      v.drawImage(spr, Math.round(x - sw / 2), yTop, sw, sh);
+      void turn;
+    };
+    const big = Math.max(3, Math.round(vh / 58));
+    mates.slice(0, 2).forEach((r, i) => drawBack(r.look, vw * (0.8 - i * 0.2), big - 1, -1));
+    drawBack(this.profile.look, vw * (this.touchUI ? 0.34 : 0.24), big, 1);
+    // увечері в кабінці напівтемно — пасажирів видно силуетами
+    if (night > 0.4) { v.fillStyle = "rgba(10,14,40,0.2)"; v.fillRect(0, Math.round(vh * 0.4), vw, vh); }
+    if (night > 0.4) { v.fillStyle = "rgba(10,14,40,0.25)"; v.fillRect(0, 0, vw, vh); }
+    // на екран
+    const ctx = this.ctx;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.view, 0, 0, vw * this.zoom, vh * this.zoom);
+    const Wc = this.canvas.width, Hc = this.canvas.height;
+    const fs = Math.max(12, Math.round(this.zoom * 3.2));
+    const fadeA = Math.max(0, 1 - w.t / 0.6, (w.t - (w.dur - 0.6)) / 0.6);
+    if (fadeA > 0) { ctx.fillStyle = `rgba(5,8,20,${clamp(fadeA, 0, 1)})`; ctx.fillRect(0, 0, Wc, Hc); }
+    this.text(ctx, "Колесо огляду", Wc / 2, Hc * 0.05 + fs * 1.2, fs, "#ffffff");
+    this.text(ctx, `Висота ${Math.round(h * 34)} м${mates.length ? ` · у кабінці: ${mates.map((r) => r.name).slice(0, 2).join(", ")}` : ""}`, Wc / 2, Hc * 0.05 + fs * 2.6, fs * 0.65, "#bfe9ff");
+  }
+
+  // карнавал «з висоти» для вигляду з колеса (перемальовується раз на кілька секунд)
+  aerialMap(hour) {
+    const W = this.wheelInfo();
+    if (this._aerial && this.time - this._aerial.t < 4) return this._aerial;
+    const map = this.map, y0 = Math.max(0, W.o.py), y1 = map.h * TILE;
+    const cw = map.w * TILE, ch = y1 - y0;
+    const prev = this._aerial;
+    const [c, ctx] = prev && prev.c.width === cw && prev.c.height === ch ? [prev.c, prev.c.getContext("2d")] : makeCanvas(cw, ch);
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.drawImage(map.ground, 0, y0, cw, ch, 0, 0, cw, ch);
+    const objs = map.objects.filter((o) => !OBJ[o.type].flat && o.sy + o.sprite.height > y0 && o.type !== "ferris").sort((a, b) => a.sortY - b.sortY);
+    for (const o of objs) ctx.drawImage(o.sprite, o.sx, o.sy - y0);
+    for (const r of this.remotes.values()) if (r.sc === "out" && !String(r.a).startsWith("wheel") && r.a !== "lift") { const spr = getCharSprite(r.look, r.d | 0, 0, false, false); ctx.drawImage(spr, r.x - CAX, r.y - CAY - y0); }
+    const night = nightness(hour);
+    if (night > 0.05) {
+      ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = `rgba(${Math.round(255 - night * 170)},${Math.round(255 - night * 160)},${Math.round(255 - night * 90)},1)`; ctx.fillRect(0, 0, cw, ch);
+      ctx.globalCompositeOperation = "lighter";
+      for (const o of objs) for (const l of o.lights || []) {
+        const gr = ctx.createRadialGradient(l.x, l.y - y0, 0, l.x, l.y - y0, (l.r || 30) * 0.8);
+        gr.addColorStop(0, `rgba(${l.c || "255,200,120"},${0.45 * night})`); gr.addColorStop(1, `rgba(${l.c || "255,200,120"},0)`);
+        ctx.fillStyle = gr; ctx.fillRect(l.x - 60, l.y - y0 - 60, 120, 120);
+      }
+      ctx.globalCompositeOperation = "source-over";
+    }
+    this._aerial = { c, y0, y1, t: this.time };
+    return this._aerial;
   }
 
   updateCarnival(dt) {
@@ -914,23 +1102,86 @@ export class Game {
   }
 
   drawFerris(v, o, sx, sy, night, t) {
-    const cx = sx + 45, cy = sy + 45, R = 36, rot = t * 0.25;
-    // обід і спиці
-    v.fillStyle = "#5d6370";
-    for (let k = 0; k < 64; k++) { const a = (k / 64) * Math.PI * 2; v.fillRect(Math.round(cx + Math.cos(a) * R), Math.round(cy + Math.sin(a) * R), 2, 2); }
-    for (let k = 0; k < 8; k++) { const a = rot + (k / 8) * Math.PI * 2; for (let r = 4; r < R; r += 2) v.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1); }
-    // вогники на ободі ввечері
-    if (night > 0.2) for (let k = 0; k < 16; k++) { const a = rot + (k / 16) * Math.PI * 2; v.fillStyle = (Math.floor(t * 4) + k) % 2 ? "#ffe08a" : "#ff8ab8"; v.fillRect(Math.round(cx + Math.cos(a) * R), Math.round(cy + Math.sin(a) * R), 2, 2); }
-    v.drawImage(o.sprite, sx, sy);
-    // кабінки висять униз
-    const cabs = ["#d63c3c", "#3d7fd9", "#4caf6a", "#f0c544", "#d25a9c", "#e0793a", "#7b4fcf", "#2f8f87"];
-    for (let k = 0; k < 8; k++) {
-      const a = rot + (k / 8) * Math.PI * 2, x = Math.round(cx + Math.cos(a) * R), y = Math.round(cy + Math.sin(a) * R);
-      v.fillStyle = "#3a3d48"; v.fillRect(x, y, 1, 4);
-      v.fillStyle = "#1b1f2e"; v.fillRect(x - 5, y + 3, 11, 9);
-      v.fillStyle = cabs[k]; v.fillRect(x - 4, y + 4, 9, 7);
-      v.fillStyle = night > 0.3 ? "#ffe08a" : "#bfe3ff"; v.fillRect(x - 3, y + 5, 7, 3);
+    const W = this.wheelInfo();
+    const cx = sx + FERRIS.hx, cy = sy + FERRIS.hy, R = FERRIS.R, rot = this.cabinAngle(W, 0);
+    // задній обід, спиці й розтяжки
+    // контрастний сталевий обід (темний контур + світла смуга), щоб колесо читалося на бруківці
+    const ring = (r, col, w) => { v.fillStyle = col; const n = Math.round(r * 6.4); for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; v.fillRect(Math.round(cx + Math.cos(a) * r - w / 2), Math.round(cy + Math.sin(a) * r - w / 2), w, w); } };
+    // спиці
+    for (let k = 0; k < 16; k++) {
+      const a = rot + (k / 16) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      for (let r = 8; r < R; r += 1) { v.fillStyle = "#2a2e38"; v.fillRect(Math.round(cx + ca * r), Math.round(cy + sa * r), 2, 2); }
+      for (let r = 8; r < R; r += 1) { v.fillStyle = "#c8ced8"; v.fillRect(Math.round(cx + ca * r), Math.round(cy + sa * r), 1, 1); }
     }
+    ring(R, "#2a2e38", 4); ring(R, "#eef2f8", 2);
+    ring(R - 9, "#2a2e38", 3); ring(R - 9, "#b8c0cc", 1);
+    // ферма між двома ободами
+    for (let k = 0; k < 32; k++) { const a = rot + (k / 32) * Math.PI * 2, b2 = rot + ((k + 1) / 32) * Math.PI * 2; for (let q = 0; q <= 8; q++) { const u = q / 8, aa = a + (b2 - a) * u, rr = R - 9 + (k % 2 ? u : 1 - u) * 9; v.fillStyle = "#8a93a3"; v.fillRect(Math.round(cx + Math.cos(aa) * rr), Math.round(cy + Math.sin(aa) * rr), 1, 1); } }
+    ring(26, "#2a2e38", 3); ring(26, "#d63c3c", 1);
+    // вогники на ободі
+    if (night > 0.15) for (let k = 0; k < 32; k++) { const a = rot + (k / 32) * Math.PI * 2; v.fillStyle = (Math.floor(t * 3) + k) % 3 ? ["#ffe08a", "#ff8ab8", "#7ad0ff"][k % 3] : "#5a4a3a"; v.fillRect(Math.round(cx + Math.cos(a) * R), Math.round(cy + Math.sin(a) * R), 2, 2); }
+    v.drawImage(o.sprite, sx, sy);
+    // кабінки висять униз, у вікнах видно пасажирів
+    const riders = new Map();
+    if (this.player.wheel) riders.set(this.player.wheel.k, [{ look: this.profile.look }]);
+    for (const r of this.remotes.values()) if (r.sc === "out" && String(r.a).startsWith("wheel")) { const k = +String(r.a).slice(5); if (!riders.has(k)) riders.set(k, []); riders.get(k).push(r); }
+    const cabs = ["#d63c3c", "#3d7fd9", "#4caf6a", "#e0a020", "#d25a9c", "#e0793a", "#7b4fcf", "#2f8f87"];
+    for (let k = 0; k < FERRIS.n; k++) {
+      const a = rot + (k / FERRIS.n) * Math.PI * 2, x = Math.round(cx + Math.cos(a) * R), y = Math.round(cy + Math.sin(a) * R);
+      const swing = Math.round(Math.sin(t * 1.2 + k) * 1);
+      v.fillStyle = "#3a3d48"; v.fillRect(x, y, 1, 4);
+      const bx = x - 12 + swing, by = y + 4;
+      // дах
+      v.fillStyle = "#1b1f2e"; v.fillRect(bx + 1, by - 1, 22, 4); v.fillStyle = cabs[k]; v.fillRect(bx + 2, by, 20, 2); v.fillStyle = "#ffffff"; v.fillRect(bx + 2, by, 20, 1);
+      // корпус і скло
+      v.fillStyle = "#1b1f2e"; v.fillRect(bx, by + 2, 24, 25);
+      v.fillStyle = cabs[k]; v.fillRect(bx + 1, by + 3, 22, 23);
+      v.fillStyle = night > 0.35 ? "#ffe9a8" : "#bfe3ff"; v.fillRect(bx + 3, by + 5, 18, 11);
+      const rs = riders.get(k);
+      if (rs) {
+        v.save(); v.beginPath(); v.rect(bx + 3, by + 5, 18, 11); v.clip();
+        rs.slice(0, 2).forEach((r, i) => { const spr = getCharSprite(r.look || this.profile.look, 0, 0, true, false); v.drawImage(spr, bx + 12 + (rs.length > 1 ? (i ? 4 : -4) : 0) - CAX, by + 5 + 34 - CAY); });
+        v.restore();
+      }
+      v.fillStyle = "rgba(255,255,255,0.35)"; v.fillRect(bx + 4, by + 6, 2, 9);
+      v.fillStyle = "#1b1f2e"; v.fillRect(bx + 11, by + 5, 2, 11);
+      v.fillStyle = "rgba(0,0,0,0.18)"; v.fillRect(bx + 1, by + 17, 22, 9);
+      v.fillStyle = "#f0c544"; v.fillRect(bx + 1, by + 17, 22, 1);
+    }
+  }
+
+  // прожектори сцени ввечері: кольорові промені, що гойдаються
+  drawStageLights(v, X, Y, t, night) {
+    const st = this.map.carnival?.stage;
+    if (!st || night < 0.25) return;
+    const top = st[3] + 16 - 128, n = 4;
+    v.save();
+    v.globalCompositeOperation = "lighter";
+    for (let i = 0; i < n; i++) {
+      const lx = i < 2 ? st[0] - 4 + i * 10 : st[2] - 6 + (i - 2) * 10;
+      const tx = lx + Math.sin(t * 0.9 + i * 1.7) * 40, ty = st[1] + 30 + Math.cos(t * 0.7 + i) * 14;
+      const col = ["255,90,140", "255,220,120", "120,200,255"][i % 3];
+      v.fillStyle = `rgba(${col},${0.10 * night})`;
+      v.beginPath(); v.moveTo(X(lx) - 2, Y(top)); v.lineTo(X(lx) + 2, Y(top)); v.lineTo(X(tx) + 14, Y(ty)); v.lineTo(X(tx) - 14, Y(ty)); v.closePath(); v.fill();
+      v.fillStyle = `rgba(${col},${0.22 * night})`;
+      v.beginPath(); v.ellipse(X(tx), Y(ty), 14, 5, 0, 0, Math.PI * 2); v.fill();
+    }
+    v.restore();
+  }
+
+  // LED-екран на задній стіні сцени: еквалайзер і сніжинка
+  drawStageScreen(v, o, sx, sy, t) {
+    const x0 = sx + 22, y0 = sy + 18, w = o.sprite.width - 44, h = o.sprite.height - 34;
+    const cols = ["#ff5a8a", "#ffb04a", "#ffe08a", "#7ad0ff", "#9dffc8"];
+    const bars = Math.floor(w / 6);
+    for (let i = 0; i < bars; i++) {
+      const lv = Math.round((0.35 + 0.65 * Math.abs(Math.sin(t * 3.1 + i * 0.7) * Math.cos(t * 1.7 + i * 0.31))) * (h - 26));
+      for (let y = 0; y < lv; y += 3) { v.fillStyle = cols[Math.min(cols.length - 1, Math.floor((y / (h - 26)) * cols.length))]; v.fillRect(x0 + i * 6 + 1, y0 + h - 2 - y, 4, 2); }
+    }
+    // сніжинка, що крутиться
+    const cx = x0 + w / 2, cy = y0 + 16, r = 11, a0 = t * 0.6;
+    v.fillStyle = "#ffffff";
+    for (let k = 0; k < 6; k++) { const a = a0 + (k * Math.PI) / 3; for (let d = 0; d <= r; d++) v.fillRect(Math.round(cx + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d), 1, 1); const bx = cx + Math.cos(a) * r * 0.6, by = cy + Math.sin(a) * r * 0.6; for (const s2 of [-1, 1]) { const b2 = a + s2 * 0.8; v.fillRect(Math.round(bx + Math.cos(b2) * 3), Math.round(by + Math.sin(b2) * 3), 1, 1); } }
   }
 
   drawCarnItem(v, it, X, Y) {
@@ -2700,7 +2951,7 @@ export class Game {
     if (!this.net?.online) return;
     const p = this.player;
     const sc = this.cutscene?.type === "ride" ? "ride" : this.sceneId;
-    const st = { x: Math.round(p.x), y: Math.round(p.y), d: p.dir, m: p.moving ? 1 : 0, sc, a: p.buried ? "buried" : p.climb ? "climb" : p.sleep ? "sleep" : p.lift ? "lift" : p.ride ? p.ride.gear : p.mount ? "deer" : p.sit ? (p.sit.face === "up" ? "situp" : "sit") : this.jobs.fishing ? "fish" : "", h: p.held || "", r: this.roleId() };
+    const st = { x: Math.round(p.x), y: Math.round(p.y), d: p.dir, m: p.moving ? 1 : 0, sc, a: p.wheel ? "wheel" + p.wheel.k : p.carnRide ? (p.sit ? "carns" : "carn") : p.buried ? "buried" : p.climb ? "climb" : p.sleep ? "sleep" : p.lift ? "lift" : p.ride ? p.ride.gear : p.mount ? "deer" : p.sit ? (p.sit.face === "up" ? "situp" : "sit") : this.jobs.fishing ? "fish" : "", h: p.held || "", r: this.roleId() };
     const pk = PET_ORDER.map((k) => (this.petSitting(k) ? [Math.round(this.pets.get(k).x), Math.round(this.pets.get(k).y)] : 0));
     if (pk.some(Boolean)) {
       st.pk = pk;
@@ -2800,6 +3051,10 @@ export class Game {
 
     if (this.cutscene && (this.cutscene.type === "ride" || this.cutscene.type === "view")) {
       this.renderCutscene(hour);
+      return;
+    }
+    if (p.wheel && p.wheel.view && this.wheelInfo()) {
+      this.renderWheelView(hour);
       return;
     }
 
@@ -2902,9 +3157,9 @@ export class Game {
     // хто на ялинці — малюємо поверх неї, і ялинка гойдається
     for (const o of this.visibleObjects(60)) if (o.type === "xtree") o._occ = false;
     const treeY = (pl, self) => { const tr = this.treeOf(pl, self); if (!tr) return null; tr._occ = true; return tr.sortY + 0.2; };
-    const sortY = (pl, self) => { if (self && pl.carnRide) return pl.carnRide.o.sortY + 0.3; const ty = treeY(pl, self); if (ty != null) return ty; const bed = (self ? pl.sleep : pl.a === "sleep") && this.bedOf(pl, self); return bed ? bed.sortY + 0.1 : null; };
-    if (!(this.cutscene && this.cutscene.type === "ride") && !p.lift) draw.push({ y: sortY(p, true) ?? p.y + (p.sit ? 8 : 0), pl: p, self: true });
-    for (const r of this.remotes.values()) if (r.sc === this.sceneId && r.a !== "lift") draw.push({ y: sortY(r, false) ?? r.y + (r.a === "sit" || r.a === "situp" ? 8 : 0), pl: r });
+    const sortY = (pl, self) => { if (self && pl.carnRide) return pl.carnRide.o.sortY + 0.3; if (!self && (pl.a === "carn" || pl.a === "carns")) return pl.y + 140; const ty = treeY(pl, self); if (ty != null) return ty; const bed = (self ? pl.sleep : pl.a === "sleep") && this.bedOf(pl, self); return bed ? bed.sortY + 0.1 : null; };
+    if (!(this.cutscene && this.cutscene.type === "ride") && !p.lift && !p.wheel) draw.push({ y: sortY(p, true) ?? p.y + (p.sit ? 8 : 0), pl: p, self: true });
+    for (const r of this.remotes.values()) if (r.sc === this.sceneId && r.a !== "lift" && !String(r.a).startsWith("wheel")) draw.push({ y: sortY(r, false) ?? r.y + (r.a === "sit" || r.a === "situp" ? 8 : 0), pl: r });
     for (const n of this.npcs.get(this.sceneId) || []) if (!n.hidden) draw.push({ y: n.y + (n.sit ? 8 : 0), npc: n });
     if (!(this.cutscene && this.cutscene.type === "ride")) for (const pet of this.pets.values()) draw.push({ y: pet.y, pet });
     for (const r of this.remotes.values()) if (r.petSts && r.sc === this.sceneId) for (const pet of r.petSts.values()) draw.push({ y: pet.y, pet });
@@ -2925,7 +3180,7 @@ export class Game {
       else if (d.item) this.drawCarnItem(v, d.item, X, Y);
       else if (d.train) { const spr = trainSprite(night > 0.35); v.drawImage(spr, X(d.train.x) - 1, Y(map.rail.y + 26) - spr.height + 1); }
     }
-    if (map.garlands && this.sceneId === "out") this.drawGarlands(v, X, Y, t);
+    if (map.garlands && this.sceneId === "out") { this.drawGarlands(v, X, Y, t); this.drawStageLights(v, X, Y, t, night); }
     // сидячих гравців видно навіть крізь те, що стоїть перед ними (напівпрозорий силует)
     v.globalAlpha = 0.5;
     for (const d of draw) if (d.pl && (d.self ? d.pl.sit : d.pl.a === "sit" || d.pl.a === "situp")) this.drawPerson(v, d.pl, X, Y, d.self);
@@ -3034,6 +3289,7 @@ export class Game {
     }
     v.drawImage(o.sprite, sx, sy);
     if (o.type === "carousel") this.drawCarouselRide(v, o, sx, sy, night, t);
+    if (o.type === "stageback") this.drawStageScreen(v, o, sx, sy, t);
     if (o.type === "clantern" && o._lit) {
       const fl = Math.floor(t * 8) % 2;
       v.fillStyle = "#b8302f"; v.fillRect(sx + 10, sy + 8, 6, 9); v.fillStyle = fl ? "#ffb060" : "#ff9a3c"; v.fillRect(sx + 11, sy + 9, 4, 7); v.fillStyle = "#fff2a8"; v.fillRect(sx + 12, sy + 11, 2, 3);
@@ -3080,7 +3336,7 @@ export class Game {
     if (act === "sleep") return this.drawSleeper(v, pl, X, Y, self);
     if (act === "climb") return this.drawClimber(v, pl, X, Y, self);
     if (act === "buried") return this.drawBuried(v, pl, X, Y);
-    const sit = self ? !!pl.sit : pl.a === "sit" || pl.a === "situp" || pl.a === "sled";
+    const sit = self ? !!pl.sit : pl.a === "sit" || pl.a === "situp" || pl.a === "sled" || pl.a === "carns";
     const moving = self ? pl.moving : pl.m;
     let dir = self ? pl.dir : pl.d | 0;
     if (!moving && pl.faceUntil > this.time) dir = pl.faceDir;
@@ -3683,7 +3939,7 @@ export class Game {
       const sit = self ? pl.sit : pl.a === "sit" || pl.a === "situp";
       const act = self ? (pl.sleep ? "sleep" : pl.lift ? "lift" : pl.mount ? "deer" : "") : pl.a;
       const drop = act === "sleep" ? 0 : ageDrop(look || this.profile.look, !!sit);
-      const top = pl.y - 31 + (sit ? 3 : 0) + drop - (act === "lift" ? 30 : act === "deer" ? 13 : 0);
+      const top = pl.y - 31 + (sit ? 3 : 0) + drop - (act === "lift" ? 30 : act === "deer" ? 13 : 0) - ((self ? pl.wheel : String(pl.a).startsWith("wheel")) ? 8 : 0);
       const near = self ? 1 : clamp(1.4 - dist(pl.x, pl.y, p.x, p.y) / 260, 0.55, 1);
       const yTop = this.nameplate(ctx, SX(pl.x), SY(top), name || "Мандрівник", { self, look, role, alpha: near });
       const es = act === "sleep" ? { e: "zzz", t: 0.4 + (this.time % 2) } : emoteState(pl, this.time);
