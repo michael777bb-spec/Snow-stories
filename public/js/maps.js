@@ -530,13 +530,17 @@ function buildCarnival() {
   b.add("stall", 33, 41); b.interact(34, 43, "shop", "Какао й пряники", { shop: "cafe" }, 16);
   b.add("stall", 16, 38); b.add("stall", 50, 27);
 
-  // ковзанка
+  // ковзанка з хокейною розміткою, воротами й табло
   b.rect(59, 24, 15, 11, T.ICE);
-  rinkBoards(b, 58, 23, 74, 35, [[58, 28], [58, 29], [66, 35], [67, 35]]);
-  b.rect(56, 28, 2, 2, T.PATH);
-  for (const [x, y] of [[57, 22], [75, 22], [57, 36], [75, 36], [75, 29]]) b.add("lamp", x, y);
-  b.label(66.5, 22.4, "Ковзанка");
-  b.add("bench", 61, 37); b.add("bench", 69, 37);
+  b.add("rinkmarks", 59, 24);
+  rinkBoards(b, 58, 23, 74, 35, [[66, 35], [67, 35]]);
+  b.add("hgoal", 59, 28, { v: 0 }); b.add("hgoal", 73, 28, { v: 1 });
+  b.add("hscore", 64, 22);
+  for (const [x, y] of [[57, 22], [75, 22], [57, 36], [75, 36], [75, 29], [57, 29]]) b.add("lamp", x, y);
+  b.label(66, 18.6, "Ковзанка · хокей");
+  b.add("bench", 60, 37); b.add("bench", 70, 37);
+  b.add("stickrack", 63, 37);
+  b.interact(64, 38, "hockey", "Хокей: взяти ключку", {}, 16);
   b.rect(66, 36, 2, 9, T.PATH);
 
   // гірка для лиж і санок з підйомником (схід)
@@ -586,6 +590,8 @@ function buildCarnival() {
       targets,
       lanterns: lanterns.map(([x, y]) => ({ tx: x, ty: y, ...P(x, y) })),
       area: [7, 7, 56, 45],
+      // хокей: межі льоду для шайби (пікселі), ворота посередині лівого й правого борту
+      rink: { x0: 59 * TILE + 2, y0: 24 * TILE + 3, x1: 74 * TILE - 2, y1: 35 * TILE - 3, cx: 66.5 * TILE, cy: 29 * TILE, goal: 15, depth: 13, area: [57 * TILE, 22 * TILE, 76 * TILE, 39 * TILE] },
     },
     // гірлянди між ліхтариками (над площею)
     garlands: lanterns.map(([x, y], i) => { const [x2, y2] = lanterns[(i + 1) % lanterns.length]; return [x * TILE + 12, y * TILE - 18, x2 * TILE + 12, y2 * TILE - 18]; }),

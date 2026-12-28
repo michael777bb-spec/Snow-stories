@@ -100,6 +100,7 @@ const CARN_QUESTS = [
   { id: "targets", title: "Влучний стрілок", text: (n) => `Влучте сніжками в ${n} мішеней у тирі (F або Shift+клік, на телефоні — кнопка сніжки).`, unit: "влучань", n: (h) => 5 + Math.floor(h * 4) },
   { id: "carousel", title: "Веселий круг", text: (n) => `Покатайтеся на каруселі ${n} рази.`, unit: "поїздок", n: (h) => 2 + Math.floor(h * 2) },
   { id: "dance", title: "Зірка сцени", text: (n) => `Станцюйте на сцені ${n} секунд (емоція «Танець» у колесі Q).`, unit: "секунд", n: (h) => 10 + Math.floor(h * 6) },
+  { id: "hockey", title: "Хокейний матч", text: (n) => `Закиньте ${n} шайби у ворота на ковзанці (ключки — на стійці біля входу на лід).`, unit: "голів", n: (h) => 2 + Math.floor(h * 2) },
   { id: "gifts", title: "Подарунки ельфів", text: (n) => `Ельфи розгубили ${n} подарунків по всьому карнавалу — знайдіть їх!`, unit: "подарунків", n: () => 5 },
 ];
 let KYIV_FMT;
@@ -321,7 +322,7 @@ export class Game {
     this.updatePet(dt);
     this.updateTrain(dt);
     this.updateAvalanche(dt);
-    if (this.map.carnival) this.updateCarnival(dt);
+    if (this.map.carnival) { this.updateCarnival(dt); this.updateHockey(dt); }
     this.updateWarmth(dt);
     this.updateJobs(dt);
     this.updateRemotes(dt);
@@ -565,6 +566,7 @@ export class Game {
       case "timetable": return "Розклад потягів";
       case "talk": return it.npc.talk === "host" ? "Квест дня від ведучої" : it.npc.talk === "conductor" ? "Попросити чаю в провідниці" : "Поговорити з машиністом";
       case "lantern": return "Запалити ліхтарик";
+      case "hockey": return this.player.hk ? "Хокей: повернути ключку" : "Хокей: взяти ключку";
       case "carousel": return "Покататися на каруселі";
       case "ferris": return "Сісти в кабінку колеса огляду";
       case "slide": return "Піднятися й скотитися з гірки";
@@ -586,6 +588,7 @@ export class Game {
   onInteractKey() {
     if (this.build) return;
     if (this.player.wheel) { this.toggleWheelView(); return; }
+    if (this.player.hk && this.puckMine()) { this.shootPuck(false); return; }
     if (this.player.carnRide) return;
     if (this.player.sit) { this.standUp(); return; }
     if (this.player.sleep) { this.wakeUp("Ви прокинулися"); return; }
@@ -617,6 +620,7 @@ export class Game {
       case "sit": this.sitOn(it.o); break;
       case "climb": this.climbUp(it.o); break;
       case "lantern": this.lightLantern(it.i); break;
+      case "hockey": if (this.player.hk) this.returnStick(); else this.ui.openHockey(this); break;
       case "carousel": this.startCarnRide("carousel"); break;
       case "slide": this.startCarnRide("slide"); break;
       case "ferris": this.boardWheel(); break;
@@ -867,6 +871,187 @@ export class Game {
       p.sit = null; p.carnRide = null; p.dir = 0;
       this.progressQuest("slide");
     }
+  }
+
+  // ---------- хокей на ковзанці ----------
+  hockey() {
+    const R = this.map.carnival?.rink;
+    if (!this.hk) this.hk = { r: 0, b: 0, seq: 0, puck: null, reported: -1, changed: 0, noTake: 0, sendT: 0 };
+    if (R && !this.hk.puck) this.hk.puck = { x: R.cx, y: R.cy, vx: 0, vy: 0, c: 0 };
+    return this.hk;
+  }
+  myNetId() { return this.net?.online ? this.net.id : -1; }
+  puckMine() { const H = this.hk; return !!(H && H.puck && H.puck.c && H.puck.c === this.myNetId()); }
+  // де лезо ключки в гравця (туди «прилипає» шайба)
+  bladePos(pl, self) {
+    const d = self ? pl.dir : pl.d | 0;
+    const o = [[5, 4], [-12, 1], [12, 1], [-5, -6]][d] || [5, 4];
+    return { x: pl.x + o[0], y: pl.y + o[1] };
+  }
+  sendPuck(extra = {}) {
+    const P = this.hk.puck;
+    if (!this.net?.online) return;
+    this.net.send({ t: "puck", x: Math.round(P.x), y: Math.round(P.y), vx: Math.round(P.vx), vy: Math.round(P.vy), c: P.c ? 1 : 0, ...extra });
+  }
+
+  joinHockey(team) {
+    const p = this.player;
+    this.dismount(); p.sit = null;
+    p.hk = team;
+    this.hockey();
+    this.sendState();
+    sfx("buy");
+    this.ui.toast(`Ви граєте за ${team === "r" ? "червоних" : "синіх"}! Підведіть ключку до шайби, ${this.touchUI ? "кнопка «Удар»" : "F / E"} — кидок. ${team === "r" ? "Ваші ворота — ліві, бийте в праві" : "Ваші ворота — праві, бийте в ліві"}`);
+  }
+  returnStick(note) {
+    const p = this.player;
+    if (!p.hk) return;
+    if (this.puckMine()) { const P = this.hk.puck; P.c = 0; P.vx = P.vy = 0; this.sendPuck(); }
+    p.hk = "";
+    this.ui.toast(note || "Ключку повернуто на стійку");
+  }
+
+  shootPuck(toMouse) {
+    const H = this.hockey(), P = H.puck, p = this.player;
+    if (!this.puckMine()) {
+      const B = this.bladePos(p, true);
+      if (!P.c && dist(B.x, B.y, P.x, P.y) < 14) this.takePuck(); else return;
+    }
+    let dx, dy;
+    if (toMouse && this.mouse.active) { dx = this.camX + this.mouse.x / this.zoom - P.x; dy = this.camY + this.mouse.y / this.zoom - P.y; }
+    else {
+      const iv = this.inputVec();
+      if (Math.hypot(iv.x, iv.y) > 0.3) { dx = iv.x; dy = iv.y; }
+      else { const d = [[0, 1], [-1, 0], [1, 0], [0, -1]][p.dir]; dx = d[0]; dy = d[1]; }
+    }
+    const l = Math.hypot(dx, dy) || 1, sp = 270;
+    P.c = 0; P.vx = (dx / l) * sp + (p.vx || 0) * 0.3; P.vy = (dy / l) * sp + (p.vy || 0) * 0.3;
+    H.noTake = this.time + 0.4; H.changed = this.time;
+    sfx("hit");
+    for (let k = 0; k < 6; k++) this.parts.push({ type: "snow", x: P.x, y: P.y, vx: (Math.random() - 0.5) * 50, vy: -Math.random() * 30, t: 0, life: 0.3 });
+    this.sendPuck();
+  }
+  takePuck(steal) {
+    const H = this.hk, P = H.puck;
+    P.c = this.myNetId(); P.vx = P.vy = 0; H.changed = this.time;
+    sfx("click");
+    this.sendPuck(steal ? { steal: 1 } : {});
+  }
+
+  onPuck(m) {
+    const H = this.hockey(), me = this.myNetId();
+    H.seq = m.seq;
+    // своє ж повідомлення (ведення чи удар) — локальна шайба вже там, де треба
+    if (m.by === me && m.by !== 0) return;
+    const was = H.puck?.c || 0;
+    H.puck = { x: m.x, y: m.y, vx: m.vx, vy: m.vy, c: m.c || 0 };
+    if ((m.c || 0) !== was || !m.c) H.changed = this.time;
+  }
+
+  onGoal(m) {
+    const H = this.hockey(), R = this.map.carnival?.rink, me = this.myNetId();
+    H.seq = m.seq; H.r = m.score.r; H.b = m.score.b;
+    if (R) H.puck = { x: R.cx, y: R.cy, vx: 0, vy: 0, c: 0 };
+    H.noTake = this.time + 1.2;
+    H.fx = { t: this.time, team: m.team, name: (m.own ? "автогол: " : "") + (m.name || (m.team === "r" ? "червоні" : "сині")), win: m.win, score: m.score };
+    if (R && this.sceneId === "out" && dist(this.player.x, this.player.y, R.cx, R.cy) < 420) {
+      sfx("horn", 0.7);
+      const gx = m.team === "r" ? R.x1 - 6 : R.x0 + 6;
+      for (let k = 0; k < 40; k++) this.parts.push({ type: "fw", x: gx, y: R.cy, vx: (Math.random() - 0.5) * 140, vy: -Math.random() * 120, t: 0, life: 1 + Math.random() * 0.6, c: m.team === "r" ? "255,90,90" : "110,160,255" });
+    }
+    const tn = m.team === "r" ? "червоні" : "сині";
+    this.ui.addChat({ sys: true, text: `Хокей: ГОЛ ${m.team === "r" ? "червоних" : "синіх"}!${m.name ? ` ${m.own ? "Автогол — " : ""}${m.name}` : ""} — рахунок ${m.score.r}:${m.score.b}` });
+    if (m.by === me && !m.own) { this.earn(5, "гол у хокеї"); this.progressQuest("hockey"); }
+    if (m.win) {
+      this.ui.toast(`Матч завершено: перемогли ${m.win === "r" ? "червоні" : "сині"} ${m.score.r}:${m.score.b}! Новий матч — з рахунку 0:0`);
+      if (this.player.hk === m.win) this.earn(10, "перемога в хокейному матчі");
+      H.r = 0; H.b = 0;
+    }
+  }
+
+  // гол зараховує сервер (щоб не було подвійних); без мережі — рахуємо самі
+  reportGoal(team) {
+    const H = this.hk;
+    if (H.reported === H.seq) return;
+    H.reported = H.seq;
+    if (this.net?.online) { this.net.send({ t: "goal", team, seq: H.seq }); return; }
+    if (!this.player.hk) return;
+    const sc = { r: H.r + (team === "r" ? 1 : 0), b: H.b + (team === "b" ? 1 : 0) };
+    const win = sc[team] >= 5 ? team : null;
+    this.onGoal({ team, by: -1, name: this.profile.name, own: this.player.hk !== team, score: sc, seq: H.seq + 1, win });
+  }
+
+  updateHockey(dt) {
+    const R = this.map.carnival?.rink;
+    if (!R || this.sceneId !== "out") return;
+    const H = this.hockey(), P = H.puck, p = this.player, me = this.myNetId();
+    // пішли з ковзанки з ключкою — повертаємо її
+    if (p.hk && (p.x < R.area[0] || p.x > R.area[2] || p.y < R.area[1] || p.y > R.area[3])) this.returnStick("Ключку повернуто на стійку — хокей лише на ковзанці");
+    if (P.c && P.c === me) {
+      // ведемо шайбу
+      const B = this.bladePos(p, true);
+      P.x = clamp(B.x, R.x0 + 3, R.x1 - 3); P.y = clamp(B.y, R.y0 + 2, R.y1 - 2);
+      if (this.time > H.sendT + 0.09 && (Math.abs(P.x - (H.sx || 0)) > 1 || Math.abs(P.y - (H.sy || 0)) > 1)) { H.sendT = this.time; H.sx = P.x; H.sy = P.y; this.sendPuck(); }
+    } else if (P.c) {
+      const r = this.remotes.get(P.c);
+      if (r && r.hk) { const B = this.bladePos(r, false); P.x += (clamp(B.x, R.x0 + 3, R.x1 - 3) - P.x) * Math.min(1, dt * 14); P.y += (clamp(B.y, R.y0 + 2, R.y1 - 2) - P.y) * Math.min(1, dt * 14); }
+      else if (!r) P.c = 0;
+    } else {
+      // шайба ковзає льодом, відбивається від бортів, а в ворота — заїжджає
+      P.x += P.vx * dt; P.y += P.vy * dt;
+      const k = Math.exp(-0.6 * dt); P.vx *= k; P.vy *= k;
+      if (Math.hypot(P.vx, P.vy) < 4) P.vx = P.vy = 0;
+      if (P.y < R.y0) { P.y = R.y0; P.vy = Math.abs(P.vy) * 0.75; sfx("clack", 0.3); }
+      if (P.y > R.y1) { P.y = R.y1; P.vy = -Math.abs(P.vy) * 0.75; sfx("clack", 0.3); }
+      const inMouth = Math.abs(P.y - R.cy) < R.goal;
+      if (P.x < R.x0 + R.depth) {
+        if (inMouth && P.x < R.x0 + R.depth - 3) { P.x = Math.max(P.x, R.x0 + 2); P.vx = 0; P.vy *= 0.5; this.reportGoal("b"); }
+        else if (!inMouth && Math.abs(P.y - R.cy) < R.goal + 4) { P.vy = (P.y > R.cy ? 1 : -1) * Math.abs(P.vy || 20) * 0.7; if (P.x < R.x0 + R.depth - 3) P.x = R.x0 + R.depth - 3; }
+        else if (P.x < R.x0) { P.x = R.x0; P.vx = Math.abs(P.vx) * 0.75; sfx("clack", 0.3); }
+      }
+      if (P.x > R.x1 - R.depth) {
+        if (inMouth && P.x > R.x1 - R.depth + 3) { P.x = Math.min(P.x, R.x1 - 2); P.vx = 0; P.vy *= 0.5; this.reportGoal("r"); }
+        else if (!inMouth && Math.abs(P.y - R.cy) < R.goal + 4) { P.vy = (P.y > R.cy ? 1 : -1) * Math.abs(P.vy || 20) * 0.7; if (P.x > R.x1 - R.depth + 3) P.x = R.x1 - R.depth + 3; }
+        else if (P.x > R.x1) { P.x = R.x1; P.vx = -Math.abs(P.vx) * 0.75; sfx("clack", 0.3); }
+      }
+    }
+    // підбір і відбір шайби ключкою
+    if (p.hk && !p.sit && !this.puckMine() && this.time > H.noTake) {
+      const B = this.bladePos(p, true);
+      if (dist(B.x, B.y, P.x, P.y) < 9) {
+        if (!P.c) this.takePuck(false);
+        else if (this.time - H.changed > 0.7) this.takePuck(true);
+      }
+    }
+  }
+
+  // шайба: тінь, чорний диск із відблиском
+  drawPuck(v, X, Y) {
+    const P = this.hk.puck, x = X(P.x), y = Y(P.y);
+    v.fillStyle = "rgba(40,60,110,0.3)"; v.fillRect(x - 3, y + 1, 7, 2);
+    v.fillStyle = "#0b0d14"; v.fillRect(x - 3, y - 2, 7, 3); v.fillRect(x - 2, y - 3, 5, 5);
+    v.fillStyle = "#3a3f52"; v.fillRect(x - 1, y - 3, 3, 1);
+  }
+
+  // ключка в руках і кольорове коло команди під ногами
+  drawHockeyRing(v, x, y, team) {
+    v.fillStyle = team === "r" ? "rgba(230,60,60,0.75)" : "rgba(60,120,240,0.75)";
+    for (let k = 0; k < 28; k++) { const a = (k / 28) * Math.PI * 2; v.fillRect(Math.round(x + Math.cos(a) * 9), Math.round(y + Math.sin(a) * 3.5), 1, 1); }
+  }
+  drawStick(v, pl, X, Y, dir, team) {
+    const fx = X(pl.x), fy = Y(pl.y);
+    const H = [[5, -12], [-4, -12], [4, -12], [-4, -13]][dir], B = [[5, 4], [-11, 1], [11, 1], [-5, -6]][dir];
+    const hx = fx + H[0], hy = fy + H[1], bx = fx + B[0], by = fy + B[1];
+    const n = Math.max(Math.abs(bx - hx), Math.abs(by - hy));
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, x = Math.round(hx + (bx - hx) * u), y = Math.round(hy + (by - hy) * u);
+      v.fillStyle = "#1b1f2e"; v.fillRect(x - 1, y, 3, 1);
+      v.fillStyle = u > 0.7 ? (team === "r" ? "#d63c3c" : "#3d6ed9") : "#c9a27a"; v.fillRect(x, y, 1, 1);
+    }
+    const bl = dir === 1 ? -1 : 1;
+    v.fillStyle = "#1b1f2e";
+    if (dir === 0 || dir === 3) v.fillRect(bx - 2, by, 6, 2);
+    else v.fillRect(Math.min(bx, bx + bl * 5), by, 6, 2);
   }
 
   // ---------- колесо огляду ----------
@@ -2639,6 +2824,8 @@ export class Game {
   // ---------- снежки ----------
   throwSnowball(toMouse) {
     if (this.sceneId !== "out" || this.cutscene || this.build) return;
+    // з ключкою в руках — замість сніжки удар по шайбі
+    if (this.player.hk && this.map.carnival?.rink) { this.shootPuck(toMouse); return; }
     if (this.time < (this.snowCd || 0)) return;
     this.snowCd = this.time + 0.5;
     const p = this.player;
@@ -2770,6 +2957,7 @@ export class Game {
 
   onWelcome(m) {
     setServerTime(m.now);
+    if (m.hockey) { const H = m.hockey; this.hk = { r: H.r | 0, b: H.b | 0, seq: H.seq | 0, puck: H.puck ? { ...H.puck } : null, reported: -1, changed: 0, noTake: 0, sendT: 0 }; }
     for (const pl of m.players) this.addRemote(pl);
     for (const [id, h] of Object.entries(m.houses || {})) { this.houses.set(id, h); this.applyHouseColor(id, h.color); }
   }
@@ -2829,7 +3017,7 @@ export class Game {
         let r = this.remotes.get(m.id);
         if (!r) return;
         if (r.sc !== m.sc) { r.x = m.x; r.y = m.y; }
-        r.tx = m.x; r.ty = m.y; r.d = m.d; r.m = m.m; r.sc = m.sc; r.a = m.a; r.h = m.h; r.r = m.r;
+        r.tx = m.x; r.ty = m.y; r.d = m.d; r.m = m.m; r.sc = m.sc; r.a = m.a; r.h = m.h; r.r = m.r; r.hk = m.hk || "";
         // хто з улюбленців сидить (застосовується в updatePet)
         const pkKey = JSON.stringify([m.pk || 0, m.ps || 0]);
         if (pkKey !== r.pkKey) { r.pkKey = pkKey; r.pk = Array.isArray(m.pk) ? m.pk : null; r.ps = Array.isArray(m.ps) ? m.ps : null; r.petSeq = (r.petSeq || 0) + 1; }
@@ -2866,6 +3054,8 @@ export class Game {
         }
         break;
       }
+      case "puck": this.onPuck(m); break;
+      case "goal": this.onGoal(m); break;
       case "snow": {
         if (m.sc === this.sceneId) { this.addSnowball(m.x, m.y, m.tx, m.ty); sfx("throw", 0.7 * this.hearVol(m.x, m.y)); }
         break;
@@ -2951,7 +3141,7 @@ export class Game {
     if (!this.net?.online) return;
     const p = this.player;
     const sc = this.cutscene?.type === "ride" ? "ride" : this.sceneId;
-    const st = { x: Math.round(p.x), y: Math.round(p.y), d: p.dir, m: p.moving ? 1 : 0, sc, a: p.wheel ? "wheel" + p.wheel.k : p.carnRide ? (p.sit ? "carns" : "carn") : p.buried ? "buried" : p.climb ? "climb" : p.sleep ? "sleep" : p.lift ? "lift" : p.ride ? p.ride.gear : p.mount ? "deer" : p.sit ? (p.sit.face === "up" ? "situp" : "sit") : this.jobs.fishing ? "fish" : "", h: p.held || "", r: this.roleId() };
+    const st = { x: Math.round(p.x), y: Math.round(p.y), d: p.dir, m: p.moving ? 1 : 0, sc, hk: p.hk || "", a: p.wheel ? "wheel" + p.wheel.k : p.carnRide ? (p.sit ? "carns" : "carn") : p.buried ? "buried" : p.climb ? "climb" : p.sleep ? "sleep" : p.lift ? "lift" : p.ride ? p.ride.gear : p.mount ? "deer" : p.sit ? (p.sit.face === "up" ? "situp" : "sit") : this.jobs.fishing ? "fish" : "", h: p.held || "", r: this.roleId() };
     const pk = PET_ORDER.map((k) => (this.petSitting(k) ? [Math.round(this.pets.get(k).x), Math.round(this.pets.get(k).y)] : 0));
     if (pk.some(Boolean)) {
       st.pk = pk;
@@ -3165,6 +3355,7 @@ export class Game {
     for (const r of this.remotes.values()) if (r.petSts && r.sc === this.sceneId) for (const pet of r.petSts.values()) draw.push({ y: pet.y, pet });
     for (const pet of this.shelterPets()) draw.push({ y: pet.y, pet });
     if (map.carnival && this.sceneId === "out") for (const it of this.carnivalItems()) draw.push({ y: it.y, item: it });
+    if (map.carnival?.rink && this.sceneId === "out" && this.hk?.puck) draw.push({ y: this.hk.puck.y + 0.5, puck: true });
     let trainNow = null;
     if (map.rail && this.sceneId === "out") {
       trainNow = trainState(worldNow() / 1000, map.rail.stopX);
@@ -3178,6 +3369,7 @@ export class Game {
       else if (d.npc) this.drawNpc(v, d.npc, X, Y);
       else if (d.pet) this.drawPet(v, d.pet, X, Y);
       else if (d.item) this.drawCarnItem(v, d.item, X, Y);
+      else if (d.puck) this.drawPuck(v, X, Y);
       else if (d.train) { const spr = trainSprite(night > 0.35); v.drawImage(spr, X(d.train.x) - 1, Y(map.rail.y + 26) - spr.height + 1); }
     }
     if (map.garlands && this.sceneId === "out") { this.drawGarlands(v, X, Y, t); this.drawStageLights(v, X, Y, t, night); }
@@ -3369,7 +3561,12 @@ export class Game {
       sy -= 3;
     }
 
+    const team = this.map.carnival?.rink ? pl.hk : "";
+    const stick = team && !sit && !act;
+    if (team) this.drawHockeyRing(v, X(pl.x), Y(pl.y), team);
+    if (stick && dir === 3) this.drawStick(v, pl, X, Y, dir, team);
     v.drawImage(spr, sx, sy);
+    if (stick && dir !== 3) this.drawStick(v, pl, X, Y, dir, team);
     if (act === "ski") {
       // лижі та палиці
       const fx = X(pl.x), fy = Y(pl.y);
@@ -3924,6 +4121,22 @@ export class Game {
       this.text(ctx, "ПЕРОН 1 · БЕЗКОШТОВНО", SX(6 * 16 + 4), SY(30), fs * 0.55, "#ffae3c", "left", "rgba(0,0,0,0)");
       const av = this.avalanche;
       this.text(ctx, av ? (av.phase === "warn" ? "! ЗАГРОЗА ЛАВИНИ !" : "! БУРАН — НЕ ВИХОДЬТЕ !") : "ГАРНОЇ ДОРОГИ!", SX(6 * 16 + 50), SY(38), fs * 0.55, av ? "#ff6a6a" : "#9dffc8", "center", "rgba(0,0,0,0)");
+    }
+    // хокейне табло над ковзанкою й напис «ГОЛ!»
+    if (this.map.carnival?.rink && this.sceneId === "out") {
+      const H = this.hockey();
+      const o = this.map.objects.find((x) => x.type === "hscore");
+      if (o) {
+        this.text(ctx, String(H.r), SX(o.sx + 15), SY(o.sy + 25), fs * 1.5, "#ff8a8a", "center", "rgba(0,0,0,0)");
+        this.text(ctx, String(H.b), SX(o.sx + 49), SY(o.sy + 25), fs * 1.5, "#9ac0ff", "center", "rgba(0,0,0,0)");
+      }
+      if (H.fx && this.time - H.fx.t < 2.6) {
+        const W = this.canvas.width, k = this.time - H.fx.t, sz = fs * (3 + Math.min(1, k * 4) * 1.5);
+        const col = H.fx.team === "r" ? "#ff6a6a" : "#7aa8ff";
+        this.text(ctx, "ГОЛ!", W / 2, this.canvas.height * 0.3, sz, col);
+        this.text(ctx, `${H.fx.name} · ${H.fx.score.r}:${H.fx.score.b}`, W / 2, this.canvas.height * 0.3 + fs * 2.6, fs * 1.2, "#ffffff");
+        if (H.fx.win) this.text(ctx, `Перемогли ${H.fx.win === "r" ? "червоні" : "сині"}!`, W / 2, this.canvas.height * 0.3 + fs * 4.4, fs * 1.3, "#ffe08a");
+      }
     }
     // табло у вагоні: напрямок, швидкість, час до прибуття
     if (this.map.train && !this.map.train.cab) {

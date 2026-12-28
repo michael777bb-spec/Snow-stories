@@ -105,6 +105,8 @@ export class GameRoom extends DurableObject {
     this.sessions = new Map(); // ws -> session
     this.houses = new Map(); // houseId -> { owner, name, layout }
     this.nextId = 1;
+    // хокей на ковзанці: рахунок і стан шайби (позицію рахують клієнти; сервер — суддя: нумерує удари й зараховує голи)
+    this.hockey = { r: 0, b: 0, seq: 0, puck: null };
     this.shift = 0; // зсув часу кімнати (пропущені ночі), мс
     ctx.blockConcurrencyWhile(async () => { this.shift = (await ctx.storage.get("shift")) || 0; });
   }
@@ -207,7 +209,16 @@ export class GameRoom extends DurableObject {
   }
 
   publicPlayer(s) {
-    return { id: s.id, name: s.name, look: s.look, x: s.x, y: s.y, d: s.d, m: s.m, sc: s.sc, a: s.a, h: s.h, r: s.r };
+    return { id: s.id, name: s.name, look: s.look, x: s.x, y: s.y, d: s.d, m: s.m, sc: s.sc, a: s.a, h: s.h, r: s.r, hk: s.hk || "" };
+  }
+
+  // гравець пішов чи віддав ключку з шайбою — шайба лишається лежати
+  dropPuck(s) {
+    const H = this.hockey;
+    if (!H.puck || H.puck.c !== s.id) return;
+    H.seq++;
+    H.puck = { ...H.puck, vx: 0, vy: 0, c: 0 };
+    this.broadcast({ t: "puck", ...H.puck, seq: H.seq, by: 0 });
   }
 
   send(s, obj) {
@@ -277,7 +288,7 @@ export class GameRoom extends DurableObject {
       s.sc = str(msg.sc, 32) || "out";
       const players = [];
       for (const o of this.sessions.values()) if (o.id && o !== s) players.push(this.publicPlayer(o));
-      this.send(s, { t: "welcome", id: s.id, now: this.roomNow(), players, houses: this.housesSnapshot(), max: MAX_PLAYERS });
+      this.send(s, { t: "welcome", id: s.id, now: this.roomNow(), players, houses: this.housesSnapshot(), max: MAX_PLAYERS, hockey: this.hockey });
       this.broadcast({ t: "join", p: this.publicPlayer(s) }, s);
       return;
     }
@@ -294,10 +305,13 @@ export class GameRoom extends DurableObject {
         s.a = str(msg.a, 12);
         s.h = str(msg.h, 16);
         s.r = str(msg.r, 12);
+        const hk = msg.hk === "r" || msg.hk === "b" ? msg.hk : "";
+        if (!hk && s.hk) this.dropPuck(s);
+        s.hk = hk;
         s.ps = Array.isArray(msg.ps) ? [num(msg.ps[0], 0, 5000), num(msg.ps[1], 0, 5000)] : 0;
         // де сидять улюбленці: [хаскі, лисиця, вівчарка], кожен — [x, y] або 0
         s.pk = Array.isArray(msg.pk) ? [0, 1, 2].map((i) => (Array.isArray(msg.pk[i]) ? [num(msg.pk[i][0], 0, 5000), num(msg.pk[i][1], 0, 5000)] : 0)) : 0;
-        this.broadcast({ t: "s", id: s.id, x: s.x, y: s.y, d: s.d, m: s.m, sc: s.sc, a: s.a, h: s.h, r: s.r, ps: s.ps, pk: s.pk }, s);
+        this.broadcast({ t: "s", id: s.id, x: s.x, y: s.y, d: s.d, m: s.m, sc: s.sc, a: s.a, h: s.h, r: s.r, ps: s.ps, pk: s.pk, hk: s.hk }, s);
         if (wasSleep !== (s.a === "sleep")) this.checkSleep();
         break;
       }
@@ -399,6 +413,31 @@ export class GameRoom extends DurableObject {
         this.broadcast({ t: "house", house: s.house, ...h }, s);
         break;
       }
+      // шайба: удар, підбір чи ведення (c — шайба в мене на ключці)
+      case "puck": {
+        if (!s.hk) return;
+        const H = this.hockey;
+        if (H.puck && H.puck.c && H.puck.c !== s.id && msg.steal !== 1) return;
+        H.seq++;
+        H.puck = { x: num(msg.x, 0, 5000), y: num(msg.y, 0, 5000), vx: num(msg.vx, -700, 700), vy: num(msg.vy, -700, 700), c: msg.c ? s.id : 0 };
+        H.last = { id: s.id, name: s.name, hk: s.hk }; // хто останнім торкався шайби — автор гола
+        this.broadcast({ t: "puck", ...H.puck, seq: H.seq, by: s.id });
+        break;
+      }
+      // гол: зараховує той, чий удар ще актуальний (seq), — подвійних голів не буває
+      case "goal": {
+        const H = this.hockey, team = msg.team === "r" || msg.team === "b" ? msg.team : null;
+        if (!team || num(msg.seq, 0, 1e12) !== H.seq) return;
+        H[team]++;
+        H.seq++;
+        H.puck = null;
+        const win = H[team] >= 5 ? team : null;
+        const L = H.last || { id: 0, name: "", hk: "" };
+        this.broadcast({ t: "goal", team, by: L.id, name: L.name, own: !!L.hk && L.hk !== team, score: { r: H.r, b: H.b }, seq: H.seq, win });
+        H.last = null;
+        if (win) { H.r = 0; H.b = 0; }
+        break;
+      }
       case "release": {
         this.releaseHouse(s);
         break;
@@ -439,6 +478,7 @@ export class GameRoom extends DurableObject {
     // и вернётся, когда он заселится в любой другой дом.
     this.releaseHouse(s);
     this.forgetVisitor(s);
+    this.dropPuck(s);
     if (s.id) this.broadcast({ t: "leave", id: s.id });
     this.checkSleep();
   }

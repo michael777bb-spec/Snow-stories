@@ -1723,6 +1723,69 @@ function tirSprite() {
   return outlineCanvas(c);
 }
 
+// ---------- хокей на ковзанці ----------
+// розмітка льоду (прозора — лягає поверх льоду): центральна червона лінія, сині лінії, кола вкидання, воротарські зони
+export const RINK = { w: 15, h: 11 };
+function rinkMarksSprite() {
+  const W = RINK.w * 16, H = RINK.h * 16;
+  const [c, ctx] = makeCanvas(W, H);
+  const p = P(ctx);
+  const cy = H / 2;
+  const red = "rgba(214,60,60,0.75)", blue = "rgba(61,110,217,0.7)";
+  p(W / 2 - 1, 0, 2, H, red);
+  for (let y = 2; y < H; y += 6) p(W / 2 - 1, y, 2, 2, "rgba(255,255,255,0.5)");
+  p(Math.round(W * 0.33), 0, 2, H, blue); p(Math.round(W * 0.67) - 2, 0, 2, H, blue);
+  p(14, 0, 1, H, red); p(W - 15, 0, 1, H, red);
+  const circle = (x0, y0, r, col) => { for (let k = 0; k < r * 7; k++) { const a = (k / (r * 7)) * Math.PI * 2; p(Math.round(x0 + Math.cos(a) * r), Math.round(y0 + Math.sin(a) * r * 0.8), 1, 1, col); } };
+  circle(W / 2, cy, 22, blue); p(W / 2 - 1, cy - 1, 3, 3, blue);
+  for (const [x, y] of [[40, cy - 38], [40, cy + 38], [W - 40, cy - 38], [W - 40, cy + 38]]) { circle(x, y, 13, red); p(x - 1, y - 1, 3, 3, red); }
+  // воротарські зони
+  for (const side of [0, 1]) for (let y = -16; y <= 16; y++) {
+    const w = Math.round(Math.sqrt(256 - y * y) * 0.9);
+    const x0 = side ? W - 15 - w : 15;
+    p(x0, cy + y, w, 1, "rgba(120,180,255,0.35)");
+  }
+  return c;
+}
+// ворота: червоні стійки й поперечина, біла сітка (v: 0 — ліві, відкриті праворуч; 1 — праві)
+function hockeyGoalSprite(right) {
+  const [c, ctx] = makeCanvas(16, 38);
+  const p = P(ctx);
+  // сітка
+  p(1, 3, 13, 32, "rgba(240,244,250,0.55)");
+  for (let y = 4; y < 35; y += 3) p(1, y, 13, 1, "rgba(255,255,255,0.9)");
+  for (let x = 2; x < 14; x += 3) p(x, 3, 1, 32, "rgba(255,255,255,0.9)");
+  p(1, 3, 3, 32, "rgba(150,160,180,0.6)");
+  // рама
+  p(1, 2, 14, 2, "#d63c3c"); p(1, 34, 14, 2, "#d63c3c"); p(13, 2, 2, 34, "#d63c3c"); p(1, 2, 1, 34, "#a32a2a");
+  p(1, 2, 14, 1, "#ff7a6a");
+  const out = outlineCanvas(c);
+  if (!right) return out;
+  const [m, mctx] = makeCanvas(out.width, out.height);
+  mctx.translate(out.width, 0); mctx.scale(-1, 1); mctx.drawImage(out, 0, 0);
+  return m;
+}
+// табло над ковзанкою (цифри малюються наживо)
+function hockeyScoreSprite() {
+  const [c, ctx] = makeCanvas(64, 52);
+  const p = P(ctx);
+  p(8, 28, 3, 24, "#3a3d48"); p(53, 28, 3, 24, "#3a3d48");
+  p(0, 0, 64, 30, "#1b1f2e"); p(1, 1, 62, 28, "#0b0f1e"); p(0, 0, 64, 2, "#f0c544");
+  p(3, 4, 24, 6, "#d63c3c"); p(37, 4, 24, 6, "#3d6ed9");
+  p(29, 13, 6, 2, "#f0c544"); p(31, 11, 2, 6, "#f0c544");
+  return outlineCanvas(c);
+}
+function stickRackSprite() {
+  const [c, ctx] = makeCanvas(32, 30);
+  const p = P(ctx);
+  p(1, 10, 30, 3, "#8a5a3b"); p(1, 10, 30, 1, "#c9a27a"); p(2, 10, 2, 20, "#6e4429"); p(28, 10, 2, 20, "#6e4429"); p(1, 26, 30, 3, "#8a5a3b");
+  for (let i = 0; i < 5; i++) {
+    const x = 5 + i * 5, tape = i % 2 ? "#3d6ed9" : "#d63c3c";
+    p(x, 2, 2, 24, "#c9a27a"); p(x, 2, 2, 3, "#1b1f2e"); p(x, 18, 2, 4, tape); p(x - 2, 24, 5, 2, "#1b1f2e");
+  }
+  return outlineCanvas(c);
+}
+
 // ---------- вагон потяга ----------
 // крісло вагона збоку: face "left" — спинка праворуч (сидять обличчям ліворуч, за ходом руху)
 function trainSeatSprite(face, driver) {
@@ -1864,6 +1927,10 @@ export const OBJ = {
   stagetruss: { fp: [STAGE.w + 2, 1], nosolid: true, spr: () => cached("stagetruss", stageTrussSprite), light: (o) => [0, 1, 2, 3].map((i) => ({ x: o.px + 40 + i * Math.round((STAGE.w * 16 - 48) / 3), y: o.py - 30, r: 50, c: ["255,120,160", "255,220,140", "140,200,255"][i % 3], night: true })) },
   carngate: { fp: [6, 1], nosolid: true, spr: () => cached("carngate", carnGateSprite), light: (o) => [{ x: o.px + 48, y: o.py - 30, r: 60, c: "255,190,220", night: true }] },
   questboard: { fp: [2, 1], spr: () => cached("questboard", questBoardSprite) },
+  rinkmarks: { fp: [RINK.w, RINK.h], flat: true, nosolid: true, spr: () => cached("rinkmarks", rinkMarksSprite) },
+  hgoal: { fp: [1, 2], spr: (o) => cached("hgoal" + (o.v || 0), () => hockeyGoalSprite(!!o.v)) },
+  hscore: { fp: [4, 1], nosolid: true, spr: () => cached("hscore", hockeyScoreSprite), light: (o) => [{ x: o.px + 32, y: o.py - 30, r: 40, c: "255,220,140", night: true }] },
+  stickrack: { fp: [2, 1], spr: () => cached("stickrack", stickRackSprite) },
   ctarget: { fp: [1, 1], spr: () => cached("ctarget", targetSprite) },
   clantern: { fp: [1, 1], spr: () => cached("clantern", carnLanternSprite) },
   tir: { fp: [6, 1], spr: () => cached("tir", tirSprite) },

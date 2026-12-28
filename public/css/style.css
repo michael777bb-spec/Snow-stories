@@ -855,3 +855,11 @@ body.building .joy-zone, body.building .joy { display: none !important; }
 .carn-reward .rpc em { font-style: normal; font-size: 7px; opacity: .75; }
 .carn-reward .pcoin { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-style: normal; font-size: 8px; color: #4a1b02; background: radial-gradient(circle at 32% 24%, #fff6c4, #ffd54f 30%, #ffab00 60%, #c85a00); }
 .carn-btns { margin-bottom: 8px; }
+/* хокей */
+.hk-score { display: flex; justify-content: center; align-items: center; gap: 12px; font-size: 12px; margin: 4px 0 10px; }
+.hk-score b { font-size: 20px; font-weight: normal; }
+.hk-score .r { color: #ff8a8a; } .hk-score .b { color: #9ac0ff; } .hk-score i { font-style: normal; color: #fff; font-size: 18px; }
+.hk-teams { margin-top: 10px; }
+.hk-teams .btn small { opacity: .75; font-size: 7px; }
+.btn.hk-r { background: #b8302f; box-shadow: inset 0 -4px 0 #7a1f1f; }
+.btn.hk-b { background: #2f5fb8; box-shadow: inset 0 -4px 0 #1f3f7a; }
